@@ -94,7 +94,7 @@ Parameters:
       see Change the instance type in the Amazon EC2 User Guide.
     Type: String
   KeyName: # Required: No
-    Default: "dso-paris"
+    Default: "ec2-keypair-eu-west-3-default"
     Description: >-
       The name of the key pair. You can create a key pair using CreateKeyPair
       or ImportKeyPair.

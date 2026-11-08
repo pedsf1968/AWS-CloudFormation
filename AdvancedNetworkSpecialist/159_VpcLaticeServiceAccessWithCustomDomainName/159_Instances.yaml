@@ -1,0 +1,308 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  This template create a role for remote account to create VPC Peering
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: "159_VpcLaticeServiceAccessWithCustomDomainName"
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  BucketRegion:
+    AllowedValues: ["eu-west-3", "eu-central-1"]
+    Default: "eu-west-3"
+    Description: "Region where is the Bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "true"
+    Description: "Save resources information in s3 file"
+    Type: String
+  
+  # Stack parameters
+  ApplicationName:
+    Default: "Application"
+    Description: "Name for the application network resources"
+    Type: String
+  ApplicationInstanceType:
+    Default: "t3a.micro"
+    Description: "Instance type for the application instance"
+    Type: String
+  ApplicationSubnetId:
+    Description: "Application Subnet ID"
+    Type: String
+  ApplicationSecurityGroup:
+    Description: "Security Groups"
+    Type: String
+  ApplicationVpcId:
+    Description: "Application VPC ID"
+    Type: String
+  ClientName:
+    Default: "Client"
+    Description: "Name for the client network resources"
+    Type: String
+  ClientInstanceType:
+    Default: "t3a.micro"
+    Description: "Instance type for the client instance"
+    Type: String
+  ClientSubnetId:
+    Description: "Client Subnet ID"
+    Type: String
+  ClientSecurityGroup:
+    Description: "Security Groups"
+    Type: String
+  KeyName:
+    Default: "ec2-keypair-eu-west-3-default"
+    Description: "Instances Key name"
+    Type: String
+
+Resources:
+  ApplicationInstance:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/EC2/Instance.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        AssociatePublicIpAddress: "true"
+        AvailabilityZone: !Select [0, !GetAZs ]
+        ElasticIP: false
+        InstanceName: !Sub "${ApplicationName}-Instance"
+        InstanceType: !Ref ApplicationInstanceType
+        KeyName: !Ref KeyName
+        SecurityGroupIds: !Ref ApplicationSecurityGroup
+        SubnetId: !Ref ApplicationSubnetId
+        UserData:
+          Fn::Sub: |
+            #!/bin/bash
+            exec > >(tee /var/log/user-data.log|logger -t user-data -s 2>/dev/console) 2>&1
+            echo "Starting user data script execution..."
+
+            hostnamectl set-hostname "${ApplicationName}-Instance"
+
+            systemctl enable amazon-ssm-agent
+            systemctl restart amazon-ssm-agent
+
+            curl -I https://ssm.${AWS::Region}.amazonaws.com/ || echo "SSM endpoint unreachable"
+            curl -I https://ec2messages.${AWS::Region}.amazonaws.com/ || echo "EC2 Messages endpoint unreachable"
+            curl -I https://ssmmessages.${AWS::Region}.amazonaws.com/ || echo "SSM Messages endpoint unreachable"
+
+            dnf install -y httpd
+            cat > /var/www/html/index.html << 'HTML'
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <title>Application Server</title>
+                <style>
+                    * {
+                        margin: 0;
+                        padding: 0;
+                        box-sizing: border-box;
+                    }
+
+                    body {
+                        font-family: Arial, Helvetica, sans-serif;
+                        background: linear-gradient(135deg, #0f172a, #1e3a8a);
+                        color: #ffffff;
+                        min-height: 100vh;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        padding: 24px;
+                    }
+
+                    .container {
+                        max-width: 720px;
+                        width: 100%;
+                        padding: 48px 32px;
+                        background: rgba(255, 255, 255, 0.08);
+                        border: 1px solid rgba(255, 255, 255, 0.18);
+                        border-radius: 20px;
+                        text-align: center;
+                        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+                    }
+
+                    .status {
+                        display: inline-block;
+                        padding: 8px 14px;
+                        margin-bottom: 24px;
+                        border-radius: 30px;
+                        background: rgba(34, 197, 94, 0.15);
+                        color: #86efac;
+                        font-size: 14px;
+                    }
+
+                    .status span {
+                        display: inline-block;
+                        width: 8px;
+                        height: 8px;
+                        margin-right: 8px;
+                        background: #22c55e;
+                        border-radius: 50%;
+                    }
+
+                    h1 {
+                        font-size: clamp(30px, 6vw, 46px);
+                        margin-bottom: 16px;
+                    }
+
+                    p {
+                        color: #cbd5e1;
+                        font-size: 17px;
+                        line-height: 1.7;
+                    }
+
+                    .details {
+                        display: grid;
+                        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                        gap: 16px;
+                        margin-top: 32px;
+                    }
+
+                    .card {
+                        padding: 20px;
+                        background: rgba(255, 255, 255, 0.06);
+                        border-radius: 12px;
+                    }
+
+                    .card h2 {
+                        font-size: 16px;
+                        margin-bottom: 8px;
+                        color: #93c5fd;
+                    }
+
+                    .card p {
+                        font-size: 14px;
+                    }
+
+                    footer {
+                        margin-top: 36px;
+                        color: #94a3b8;
+                        font-size: 13px;
+                    }
+                </style>
+            </head>
+            <body>
+                <main class="container">
+                    <div class="status">
+                        <span></span> Web Server Online
+                    </div>
+
+                    <h1>Welcome to Our Website</h1>
+
+                    <p>
+                        Your Apache web server is running successfully.
+                        The application server is ready to serve web content.
+                    </p>
+
+                    <section class="details">
+                        <div class="card">
+                            <h2>Web Server</h2>
+                            <p>Apache HTTP Server</p>
+                        </div>
+
+                        <div class="card">
+                            <h2>Operating System</h2>
+                            <p>Amazon Linux 2023</p>
+                        </div>
+
+                        <div class="card">
+                            <h2>Environment</h2>
+                            <p>Amazon EC2</p>
+                        </div>
+                    </section>
+
+                    <footer>
+                        &copy; <span id="year"></span> Application Server.
+                        All rights reserved.
+                    </footer>
+                </main>
+
+                <script>
+                    document.getElementById("year").textContent =
+                        new Date().getFullYear();
+                </script>
+            </body>
+            </html>
+            HTML
+
+            systemctl enable --now httpd
+            curl --fail --silent http://localhost/ >/dev/null
+            echo "User data script completed successfully!"
+
+  ClientInstance:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/EC2/Instance.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        AssociatePublicIpAddress: "true"
+        AvailabilityZone: !Select [0, !GetAZs ]
+        ElasticIP: false
+        InstanceName: !Sub "${ClientName}-Instance"
+        InstanceType: !Ref ClientInstanceType
+        KeyName: !Ref KeyName
+        SecurityGroupIds: !Ref ClientSecurityGroup
+        SubnetId: !Ref ClientSubnetId
+
+  ApplicationTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub "${ApplicationName}-TargetGroup"
+      Port: 80
+      Protocol: HTTP
+      VpcId: !Ref ApplicationVpcId
+      TargetType: instance
+      Targets:
+        - Id: !GetAtt ApplicationInstance.Outputs.InstanceId
+          Port: 80
+      HealthCheckIntervalSeconds: 30
+      HealthCheckPath: /
+      HealthCheckPort: traffic-port
+      HealthCheckProtocol: HTTP
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 5
+      UnhealthyThresholdCount: 2
+
+Outputs:
+  ApplicationInstanceId:
+    Description: "Application Instance ID"
+    Value: !GetAtt ApplicationInstance.Outputs.InstanceId
+  ClientInstanceId:
+    Description: "Client Instance ID"
+    Value: !GetAtt ClientInstance.Outputs.InstanceId

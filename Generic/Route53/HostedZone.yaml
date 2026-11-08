@@ -53,6 +53,11 @@ Parameters:
       zone. Note that the VPCs and the hosted zone must already be associated
       or disassociated for the update to succeed.
     Type: CommaDelimitedList
+  VpcNumber:
+    AllowedValues: [ "1","2","3","4","5" ]
+    Default: "1"
+    Description: "Number of VPCs to associates"
+    Type: String
   VpcRegions:
     Default: ""
     Description: >-
@@ -65,6 +70,10 @@ Conditions:
   HasComment: !Not [Condition: HasNoComment]
   IsPublicHostedZone: !Equals [ !Select [0, !Ref VpcIds], ""]
   SaveInS3File: !Equals [ !Ref SaveInS3File, "true"]
+  Has2Vpc: !Equals [ !Ref VpcNumber, "2"]
+  Has3Vpc: !Equals [ !Ref VpcNumber, "3"]
+  Has4Vpc: !Equals [ !Ref VpcNumber, "4"]
+  Has5Vpc: !Equals [ !Ref VpcNumber, "5"]
 
 Resources:
   HostedZone:
@@ -91,8 +100,26 @@ Resources:
         - !Ref AWS::NoValue
         - - VPCId: !Select [0, !Ref VpcIds]
             VPCRegion: !Select [0, !Ref VpcRegions]
-          - VPCId: !Select [1, !Ref VpcIds]
-            VPCRegion: !Select [1, !Ref VpcRegions]
+          - !If 
+              - Has2Vpc
+              - VPCId: !Select [1, !Ref VpcIds]
+                VPCRegion: !Select [1, !Ref VpcRegions]
+              - !Ref AWS::NoValue
+          - !If 
+              - Has3Vpc
+              - VPCId: !Select [2, !Ref VpcIds]
+                VPCRegion: !Select [2, !Ref VpcRegions]
+              - !Ref AWS::NoValue
+          - !If 
+              - Has4Vpc
+              - VPCId: !Select [3, !Ref VpcIds]
+                VPCRegion: !Select [3, !Ref VpcRegions]
+              - !Ref AWS::NoValue
+          - !If 
+              - Has5Vpc
+              - VPCId: !Select [4, !Ref VpcIds]
+                VPCRegion: !Select [4, !Ref VpcRegions]
+              - !Ref AWS::NoValue
 
   HostedZoneToS3:
     Type: AWS::CloudFormation::CustomResource

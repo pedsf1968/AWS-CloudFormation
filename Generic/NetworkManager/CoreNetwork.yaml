@@ -571,6 +571,34 @@ Resources:
           Value: !Ref AWS::StackName
 
 
+  CoreNetworkIdToSSMParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${ProjectName}/${EnvironmentName}/NetworkManager/CoreNetwork/${Name}/CoreNetworkId"
+      Type: String
+      Value: !Ref CoreNetwork
+      Description: Id of the Core Network
+      Tier: Standard
+      Tags:
+        EnvironmentNameVPC: !Ref EnvironmentName
+        Name: !Sub "${ProjectName}-${EnvironmentName}-${Name}"
+        ManagedBy: "CloudFormation"
+        ProjectName: !Ref ProjectName
+
+  CoreNetworkArnToSSMParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${ProjectName}/${EnvironmentName}/NetworkManager/CoreNetwork/${Name}/CoreNetworkArn"
+      Type: String
+      Value: !GetAtt CoreNetwork.CoreNetworkArn
+      Description: ARN of the Core Network
+      Tier: Standard
+      Tags:
+        EnvironmentNameVPC: !Ref EnvironmentName
+        Name: !Sub "${ProjectName}-${EnvironmentName}-${Name}"
+        ManagedBy: "CloudFormation"
+        ProjectName: !Ref ProjectName
+        
   CoreNetworkToS3:
     Type: AWS::CloudFormation::CustomResource
     Condition: SaveInS3File

@@ -100,6 +100,36 @@ Resources:
       AmazonProvidedIpv6CidrBlock: true
       VpcId: !Ref VPC
 
+  VpcIdToSSMParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::Region}/${ProjectName}/${EnvironmentName}/EC2/VPC/${VpcName}/VpcId"
+      Type: String
+      Value: !Ref VPC
+      Description: Id of the VPC
+      Tier: Standard
+      Tags:
+        EnvironmentNameVPC: !Ref EnvironmentName
+        Name: !Sub "${ProjectName}-${EnvironmentName}-${VpcName}"
+        ManagedBy: "CloudFormation"
+        ProjectName: !Ref ProjectName
+
+  VpcArnToSSMParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::Region}/${ProjectName}/${EnvironmentName}/EC2/VPC/${VpcName}/VpcArn"
+      Type: String
+      Value: !Sub 
+        - "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:vpc/${VpcId}"
+        - VpcId: !Ref VPC
+      Description: ARN of the VPC
+      Tier: Standard
+      Tags:
+        EnvironmentNameVPC: !Ref EnvironmentName
+        Name: !Sub "${ProjectName}-${EnvironmentName}-${VpcName}"
+        ManagedBy: "CloudFormation"
+        ProjectName: !Ref ProjectName
+
   VpcToS3:
     Type: AWS::CloudFormation::CustomResource
     Condition: SaveInS3File
@@ -128,6 +158,14 @@ Outputs:
     Export:
       Name: !Sub "${ProjectName}-${EnvironmentName}-${VpcName}-Id"
 
+  VpcArn:
+    Description: "VPC ARN"
+    Value: !Sub 
+        - "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:vpc/${VpcId}"
+        - VpcId: !Ref VPC
+    Export:
+      Name: !Sub "${ProjectName}-${EnvironmentName}-${VpcName}-Arn"
+  
   VpcCidrBlock:
     Description: "VPC IPv4 CIDR block"
     Value: !GetAtt VPC.CidrBlock

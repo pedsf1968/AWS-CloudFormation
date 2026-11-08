@@ -85,7 +85,7 @@ Parameters:
   Runtime:
     Type: String
     Default: "python3.12"
-    AllowedValues: ["python3.8", "python3.9", "python3.10", "python3.11", "python3.12"]
+    AllowedValues: ["python3.10", "python3.11", "python3.12"]
     Description: "Python runtime version"
   SystemLogLevel:
     AllowedValues: [DEBUG, INFO, WARN]
@@ -125,6 +125,9 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
+              - Action: s3:ListBucket
+                Effect: Allow
+                Resource: !Sub "arn:aws:s3:::${Bucket}"
               - Action:
                   - s3:DeleteObject
                   - s3:GetObject
@@ -186,7 +189,7 @@ Resources:
           logger = logging.getLogger(__name__)
 
           # Load configuration from environment variables
-          s3_client = boto3.client('s3')
+          s3_client = boto3.client('s3', region_name="eu-west-3")
 
           def get_node(my_dict: Dict[str, Any], paths: list) -> Dict[str, Any]:              
             """Navigate through the dictionary using the given paths."""
@@ -262,11 +265,10 @@ Resources:
                   response = ec2_client.describe_vpc_peering_connections(VpcPeeringConnectionIds=[ resource_id ])
                   return response['VpcPeeringConnections'][0]
                 case _:
-                  logger.warning(f"Unsupported resource type: {resource_type}")
-                  return {}
-            except ClientError as err:
-              logger.warning(f"Wrong resource ID: {resource_id}")
-              return {}
+                  raise ValueError(f"Unsupported resource type: {resource_type}")
+              except ClientError as err:
+                logger.error(f"Cannot describe {resource_type} {resource_id}: {err}")
+                raise
 
           def json_serial(obj: Any) -> str:
             """Helper function to serialize datetime objects."""
@@ -274,70 +276,74 @@ Resources:
               return obj.isoformat()
             raise TypeError("Type not serializable")
 
-          def read_s3_object(bucket: str, key: str) -> Dict[str, Any]:
-            logger.info(f"Read in Bucket {bucket} with Key {key}.")
-            """Read JSON data from S3 bucket with retry logic."""
-            try:
-               s3_response = s3_client.get_object(Bucket=bucket, Key=key)
-               return json.loads(s3_response["Body"].read().decode('utf-8'))
-            except ClientError as err:
-               logger.error(f"Error reading from S3 bucket {bucket}. Error: {err}")
-               return {}
+          import random
+          import time
 
-          def write_s3_object(bucket: str, key: str, data: Dict[str, Any]) -> None:
-            logger.info(f"Write data in Bucket {bucket} with Key {key}.")
-            """Write JSON data to S3 bucket with retry logic."""
+          def read_s3_object(bucket: str, key: str):
+            """Retourne (data, etag). ({}, None) uniquement si l'objet n'existe pas."""
             try:
-              s3_client.put_object(
-                Body=bytes(json.dumps(data, default=json_serial).encode('UTF-8')),
-                Bucket=bucket,
-                Key=key
-              )
+              resp = s3_client.get_object(Bucket=bucket, Key=key)
+              return json.loads(resp["Body"].read().decode("utf-8")), resp["ETag"]
             except ClientError as err:
-              logger.error(f"Can't write to S3 bucket {bucket}. Error: {err}")
-              raise err
+              if err.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                return {}, None
+              raise  # toute autre erreur doit faire échouer l'invocation
+
+          def write_s3_object(bucket: str, key: str, data: Dict[str, Any], etag) -> None:
+            # Écriture conditionnelle : IfMatch si le fichier existe, IfNoneMatch="*" sinon
+            condition = {"IfMatch": etag} if etag else {"IfNoneMatch": "*"}
+            s3_client.put_object(
+              Body=json.dumps(data, default=json_serial, indent=2).encode("utf-8"),
+              Bucket=bucket,
+              Key=key,
+              ContentType="application/json",
+              **condition
+            )
+
+          def update_s3_data(bucket, key, paths, last_index, resource_data, max_attempts=15):
+            for attempt in range(max_attempts):
+              s3_data, etag = read_s3_object(bucket, key)
+              get_node(s3_data, paths)[last_index] = resource_data
+              try:
+                write_s3_object(bucket, key, s3_data, etag)
+                logger.info(f"Written after {attempt + 1} attempt(s).")
+                return
+              except ClientError as err:
+                code = err.response["Error"]["Code"]
+                if code in ("PreconditionFailed", "ConditionalRequestConflict"):
+                  logger.warning(f"Concurrent write detected (attempt {attempt + 1}), retrying.")
+                  time.sleep(random.uniform(0, min(2, 0.1 * 2 ** attempt)))  # backoff + jitter
+                  continue
+                raise
+            raise RuntimeError(f"Could not update {key} after {max_attempts} attempts")
 
           def lambda_handler(event, context):
-            bucket = event["ResourceProperties"]["Bucket"]
-            bucket_key = event["ResourceProperties"]["BucketKey"]
-            bucket_object = event["ResourceProperties"]["BucketObject"]
-            region = event["ResourceProperties"]["Region"]
-            resource_type = event["ResourceProperties"]["ResourceType"]
-            parameter_key = event["ResourceProperties"]["Key"]
-            resource_id = event["ResourceProperties"]["Value"]
-            key = f"{bucket_key}/{bucket_object}"
-            response_data = {}
+            props = event["ResourceProperties"]
+            bucket = props["Bucket"]
+            region = props["Region"]
+            resource_type = props["ResourceType"]
+            parameter_key = props["Key"]
+            resource_id = props["Value"]
+            key = f"{props['BucketKey']}/{props['BucketObject']}"
+            physical_id = event.get("PhysicalResourceId") or parameter_key
 
-            logger.info(f"Event: {event}\nContext: {context}")
-            logger.info(f"Read in Bucket {bucket} file with Key {key}.")
-            logger.info(f"Fetch EC2 resource {resource_type} in Region {region} with ID: {resource_id}.")
-            logger.info(f"Save {resource_type} content with Key: {parameter_key}.")
+            logger.info(f"RequestType={event.get('RequestType')} {resource_type} {resource_id} -> {parameter_key}")
+
+            # Delete : rien à faire (on garde la trace dans le fichier)
+            if event.get("RequestType") == "Delete":
+              cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, physical_id)
+              return
 
             try:
-              # Fetch resource data
               resource_data = fetch_resource_data(region, resource_type, resource_id)
-              logger.info(f"resource_data {resource_data}")
-
-              # Read data file from S3
-              s3_data = read_s3_object(bucket, key)
-
-              # Split the parameter key into paths
               paths = parameter_key.split(":")
               last_index = paths.pop()
-
-              # Update the JSON data with the instance information
-              get_node(s3_data, paths)[last_index] = resource_data
-
-              # Write the updated data back to S3
-              write_s3_object(bucket, key, s3_data)
-
-              response_data["Value"] = resource_id
-              cfnresponse.send(event, context, cfnresponse.SUCCESS, response_data, "CustomResourcePhysicalID")
+              update_s3_data(bucket, key, paths, last_index, resource_data)
+              cfnresponse.send(event, context, cfnresponse.SUCCESS, {"Value": resource_id}, physical_id)
             except Exception as err:
               logger.error("An error occurred during processing", exc_info=True)
-              response_data["Data"] = str(err)
-              serialized_response_data = json.dumps(response_data, default=json_serial)
-              cfnresponse.send(event, context, cfnresponse.FAILED, json.loads(serialized_response_data), "CustomResourcePhysicalID")
+              cfnresponse.send(event, context, cfnresponse.FAILED, {"Data": str(err)}, physical_id)
+
       Description: Function to update parameter from JSON file in a S3 bucket
       FunctionName: !Ref FunctionName
       Handler: index.lambda_handler
@@ -352,7 +358,7 @@ Resources:
       - !GetAtt LambdaFunctionRole.Arn
       - !Join [ ":", [ "arn:aws:iam:", !Ref "AWS::AccountId", !Sub "role/${FunctionName}Role" ] ]
       Runtime: !Ref Runtime
-      Timeout: 30
+      Timeout: 50
     UpdateReplacePolicy: Delete
 
   LambdaFunctionRoleToS3:
@@ -368,7 +374,7 @@ Resources:
       BucketObject: !Ref BucketObject
       Region: !Ref AWS::Region
       ResourceType: "Role"
-      Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:IAM:Role:${FunctionName}"
+      Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:IAM:Role:${FunctionName}Role"
       Value: !Ref LambdaFunctionRole
 
 Outputs:

@@ -43,7 +43,12 @@ Parameters:
     Type: CommaDelimitedList
   InstanceVpcIds:
     Type: CommaDelimitedList
-  InstanceIngressCidrIp:
+  SecurityGroupIngressCidrs:
+    Description: "Ingress CIDR IPs for the instances"
+    Default: "0.0.0.0/0"
+    Type: CommaDelimitedList
+  SecurityGroupIngressIp:
+    Description: "Managing IPs for the instance"
     Default: "0.0.0.0/0"
     Type: String
   VpcCount:
@@ -62,11 +67,19 @@ Resources:
       GroupDescription: "Security Group for Instance"
       GroupName: !Select [0, !Ref GroupNames]
       SecurityGroupIngress:
-        - CidrIp: !Ref InstanceIngressCidrIp
+        - CidrIp: !Select [0, !Ref SecurityGroupIngressCidrs]
           FromPort: -1
           IpProtocol: icmp
           ToPort: -1
-        - CidrIp: !Ref InstanceIngressCidrIp
+        - CidrIp: !Select [0, !Ref SecurityGroupIngressCidrs]
+          FromPort: 22
+          IpProtocol: tcp
+          ToPort: 22
+        - CidrIp: !Ref SecurityGroupIngressIp
+          FromPort: -1
+          IpProtocol: icmp
+          ToPort: -1
+        - CidrIp: !Ref SecurityGroupIngressIp
           FromPort: 22
           IpProtocol: tcp
           ToPort: 22
@@ -92,7 +105,9 @@ Resources:
       BucketObject: !Ref BucketObject
       Region: !Ref AWS::Region
       ResourceType: "SecurityGroup"
-      Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:EC2:SecurityGroup:Instance"
+      Key: !Sub 
+        - "${AWS::Region}:${ProjectName}:${EnvironmentName}:EC2:SecurityGroup:${SGName}"
+        - SGName: !Select [0, !Ref GroupNames]
       Value: !Ref Instance0SecurityGroup
 
   Instance1SecurityGroup:
@@ -103,11 +118,19 @@ Resources:
       GroupDescription: "Security Group for Instance"
       GroupName: !Select [1, !Ref GroupNames]
       SecurityGroupIngress:
-        - CidrIp: !Ref InstanceIngressCidrIp
+        - CidrIp: !Select [1, !Ref SecurityGroupIngressCidrs]
           FromPort: -1
           IpProtocol: icmp
           ToPort: -1
-        - CidrIp: !Ref InstanceIngressCidrIp
+        - CidrIp: !Select [1, !Ref SecurityGroupIngressCidrs]
+          FromPort: 22
+          IpProtocol: tcp
+          ToPort: 22
+        - CidrIp: !Ref SecurityGroupIngressIp
+          FromPort: -1
+          IpProtocol: icmp
+          ToPort: -1
+        - CidrIp: !Ref SecurityGroupIngressIp
           FromPort: 22
           IpProtocol: tcp
           ToPort: 22

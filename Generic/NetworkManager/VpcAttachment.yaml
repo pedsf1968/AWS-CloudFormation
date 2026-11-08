@@ -37,8 +37,8 @@ Parameters:
   CoreNetworkId:
     Description: "Core Network ID"
     Type: String
-  VpcId:
-    Description: "VPC ID to attach to the core network"
+  VpcArn:
+    Description: "VPC ARN to attach to the core network"
     Type: String
   SubnetArns:
     Description: "Comma-separated list of subnet ARNs to attach to the core network"
@@ -66,11 +66,7 @@ Resources:
 
     Properties:
       CoreNetworkId: !Ref CoreNetworkId
-
-      VpcArn: !Sub
-        - arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/${VpcId}
-        - VpcId: !Ref VpcId
-
+      VpcArn: !Ref VpcArn
       SubnetArns: !Ref SubnetArns
 
       Options:

@@ -204,7 +204,7 @@ Parameters:
     Description: "DNS server Instances type"
     Type: String
   KeyName:
-    Default: "dso-paris"
+    Default: "ec2-keypair-eu-west-3-default"
     Description: "Instances Key name"
     Type: String
 

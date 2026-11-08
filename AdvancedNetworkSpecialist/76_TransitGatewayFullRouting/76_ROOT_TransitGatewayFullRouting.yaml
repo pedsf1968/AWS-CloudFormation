@@ -106,7 +106,7 @@ Parameters:
   InstanceKeyName:
     Description: Instance Key name
     Type: String
-    Default: "dso-paris"
+    Default: "ec2-keypair-eu-west-3-default"
   InstanceType:
     Description: "Instance type"
     Type: String

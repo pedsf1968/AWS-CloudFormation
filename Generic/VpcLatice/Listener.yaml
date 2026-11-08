@@ -1,0 +1,88 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  This template VPC Latice Listener
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: ""
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  Protocol:
+    AllowedValues: ["HTTP", "HTTPS"]
+    Default: "HTTP"
+    Description: "Protocol for the VPC Lattice listener"
+    Type: String
+  ServiceIdentifier:
+    Description: "Service Identifier for the VPC Lattice service"
+    Type: String
+  VpcLaticeName:
+    Default: "Application"
+    Description: "Name for the aVPC Latice"
+    Type: String
+  VpcLaticeTargetGroup:
+    Description: "Target Group Identifier for the VPC Lattice target group"
+    Type: String
+  ListenerPort:
+    AllowedValues: [ 80, 443 ]
+    Default: 80
+    Description: "Port for the VPC Lattice listener"
+    Type: Number
+
+Resources:
+  VpcLaticeListener:
+    Type: AWS::VpcLattice::Listener
+    Properties:
+      Name: !Sub "${VpcLaticeName}-${Protocol}-listener"
+      ServiceIdentifier: !Ref ServiceIdentifier
+      Protocol: !Ref Protocol
+      Port: !Ref ListenerPort
+      DefaultAction:
+        Forward:
+          TargetGroups:
+            - TargetGroupIdentifier: !Ref VpcLaticeTargetGroup
+              Weight: 100
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: Name
+          Value: !Sub "${VpcLaticeName}-${Protocol}-listener"
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: StackName
+          Value: !Ref AWS::StackName
+
+Outputs:
+  VpcLaticeListenerArn:
+    Description: "ARN of the VPC Lattice listener"
+    Value: !GetAtt VpcLaticeListener.Arn
+  VpcLaticeListenerId:
+    Description: "ID of the VPC Lattice listener"
+    Value: !Ref VpcLaticeListener

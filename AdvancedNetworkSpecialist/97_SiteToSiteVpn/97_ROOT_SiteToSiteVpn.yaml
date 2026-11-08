@@ -103,7 +103,7 @@ Parameters:
 
   # Customer side infrastructure
   CustomerInstanceKeyName:
-    Default: "dso-paris"
+    Default: "ec2-keypair-eu-west-3-default"
     Description: "Key name to use to connect to the instance"
     Type: String
   CustomerInstanceImageId:
@@ -153,7 +153,7 @@ Parameters:
 
   # AWS cloud side infrastructure
   CloudInstanceKeyName:
-    Default: "dso-francfort"
+    Default: "ec2-keypair-eu-central-1-default"
     Description: "Key name to use to connect to the instance"
     Type: String
   CloudInstanceImageId:

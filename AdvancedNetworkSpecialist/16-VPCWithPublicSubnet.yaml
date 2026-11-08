@@ -69,7 +69,7 @@ Parameters:
   KeyName:
     Description: The EC2 Key name
     Type: String
-    Default: "dso-paris"
+    Default: "ec2-keypair-eu-west-3-default"
 
 Resources:
   # VPC and Public Subnet
