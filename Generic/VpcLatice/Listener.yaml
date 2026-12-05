@@ -41,31 +41,45 @@ Parameters:
   ServiceIdentifier:
     Description: "Service Identifier for the VPC Lattice service"
     Type: String
-  VpcLaticeName:
-    Default: "Application"
-    Description: "Name for the aVPC Latice"
+  Name:
+    Default: "application"
+    Description: "Name for the VPC Lattice service"
     Type: String
-  VpcLaticeTargetGroup:
+  TargetGroupIdentifier:
     Description: "Target Group Identifier for the VPC Lattice target group"
     Type: String
-  ListenerPort:
-    AllowedValues: [ 80, 443 ]
+  Port:
     Default: 80
     Description: "Port for the VPC Lattice listener"
+    MinValue: 1
+    MaxValue: 65535
     Type: Number
 
+Conditions:
+  IsHTTP: !Equals [!Ref Protocol, "HTTP"]
+  
 Resources:
   VpcLaticeListener:
     Type: AWS::VpcLattice::Listener
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Defines the VPC Lattice service listener that receives incoming HTTP or HTTPS traffic and forwards it to the configured target group."
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
     Properties:
-      Name: !Sub "${VpcLaticeName}-${Protocol}-listener"
+      Name: !If
+        - IsHTTP
+        - !Sub "${Name}-http-listener"
+        - !Sub "${Name}-https-listener"
       ServiceIdentifier: !Ref ServiceIdentifier
       Protocol: !Ref Protocol
-      Port: !Ref ListenerPort
+      Port: !Ref Port
       DefaultAction:
         Forward:
           TargetGroups:
-            - TargetGroupIdentifier: !Ref VpcLaticeTargetGroup
+            - TargetGroupIdentifier: !Ref TargetGroupIdentifier
               Weight: 100
       Tags:
         - Key: EnvironmentName
@@ -73,7 +87,10 @@ Resources:
         - Key: ManagedBy
           Value: "CloudFormation"
         - Key: Name
-          Value: !Sub "${VpcLaticeName}-${Protocol}-listener"
+          Value: !If
+            - IsHTTP
+            - !Sub "${Name}-http-listener"
+            - !Sub "${Name}-https-listener"
         - Key: ProjectName
           Value: !Ref ProjectName
         - Key: StackName

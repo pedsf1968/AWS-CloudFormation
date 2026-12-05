@@ -44,15 +44,26 @@ Parameters:
     Description: "Custom domain name for the VPC Lattice service"
     Type: String
   DomainName:
-    Default: "example.com"
-    Description: "Domain name for the VPC Lattice service"
+    Default: "corp.internal"
+    Description: >-
+      This value is used to complete unqualified DNS hostnames. If you're using
+      AmazonProvidedDNS in us-east-1, specify ec2.internal. If you're using
+      AmazonProvidedDNS in another Region, specify region.compute.internal
+      (for example, ap-northeast-1.compute.internal). Otherwise, specify a
+      domain name (for example, MyCompany.com).
     Type: String
   HostedZoneId:
-    Default: "Z3P5QSUBK4POTI"
+    Default: ""
     Description: "Hosted Zone ID for the domain name"
+    Type: String
+  SecurityGroupIds:
+    Description: "List of security group IDs to associate with the VPC Lattice service network"
     Type: String
   TargetId:
     Description: "Target for the VPC Lattice target group"
+    Type: String
+  VpcIdentifier:
+    Description: "Identifier of the VPC to associate with the VPC Lattice service network"
     Type: String
   VpcLaticeName:
     Default: "application"
@@ -72,11 +83,12 @@ Resources:
         BucketObject: !Ref BucketObject
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        # Stack parameters
         CustomDomainName: !Ref CustomDomainName
         DomainName: !Ref DomainName
         HostedZoneId: !Ref HostedZoneId
         Name: !Sub "${VpcLaticeName}-vlsvc"
-        SaveInS3File: !Ref SaveInS3File
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VpcLatice/Service.yaml"
       TimeoutInMinutes: 5
 
@@ -91,13 +103,14 @@ Resources:
         BucketObject: !Ref BucketObject
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        # Stack parameters
         Path: "/lambda"
         Port: 80
         Protocol: HTTP
         TargetId: !Ref TargetId
         Type: LAMBDA
         Name: !Sub "${VpcLaticeName}-vltg"
-        SaveInS3File: !Ref SaveInS3File
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VpcLatice/TargetGroup.yaml"
       TimeoutInMinutes: 5
 
@@ -112,9 +125,60 @@ Resources:
         BucketObject: !Ref BucketObject
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
-        ServiceIdentifier: !GetAtt VpcLaticeServiceStack.Outputs.ServiceArn
-        VpcLaticeName: !Ref VpcLaticeName
-        VpcLaticeTargetGroup: !GetAtt VpcLaticeTargetGroupStack.Outputs.VpcLaticeTargetGroupArn
         SaveInS3File: !Ref SaveInS3File
+        # Stack parameters
+        ServiceIdentifier: !GetAtt VpcLaticeServiceStack.Outputs.VpcLatticeServiceArn
+        Name: !Sub "${VpcLaticeName}-vll"
+        TargetGroupIdentifier: !GetAtt VpcLaticeTargetGroupStack.Outputs.VpcLaticeTargetGroupArn
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VpcLatice/Listener.yaml"
       TimeoutInMinutes: 5
+
+  VpcLaticeRuleStack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        # Stack parameters
+        ListenerIdentifier: !GetAtt VpcLaticeListenerStack.Outputs.VpcLaticeListenerArn
+        ServiceIdentifier: !GetAtt VpcLaticeServiceStack.Outputs.VpcLatticeServiceArn
+        TargetGroupIdentifier: !GetAtt VpcLaticeTargetGroupStack.Outputs.VpcLaticeTargetGroupArn
+        MatchType: PATH
+        PathMatchType: PREFIX
+        PathValue: /lambda
+        Priority: 10
+        CaseSensitive: "false"
+        Name: !Sub "${VpcLaticeName}-vlr"
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VpcLatice/Rule.yaml"
+      TimeoutInMinutes: 5
+  
+  VpcLaticeServiceNetworkStack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        # Stack parameters
+        AuthType: NONE
+        DomainName: !Ref DomainName
+        HostedZoneId: !Ref HostedZoneId
+        Name: !Sub "${VpcLaticeName}-vlsn"
+        SharingEnabled: "false"
+        ServiceIdentifier: !GetAtt VpcLaticeServiceStack.Outputs.VpcLatticeServiceArn
+        SecurityGroupIds: !Ref SecurityGroupIds
+        VpcIdentifier: !Ref VpcIdentifier
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VpcLatice/ServiceNetwork.yaml"
+      TimeoutInMinutes: 5
+

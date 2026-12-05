@@ -139,8 +139,8 @@ Outputs:
     Value: !GetAtt VpcLatticeTargetGroup.Arn
     Export:
       Name: !Sub "${AWS::StackName}-VpcLaticeTargetGroupArn"
-  VpcLaticeTargetId:
+  VpcLatticeTargetGroupId:
     Description: "VPC Latice Target ID"
-    Value: !Ref TargetId
+    Value: !Ref VpcLatticeTargetGroup
     Export:
       Name: !Sub "${AWS::StackName}-VpcLaticeTargetId"  

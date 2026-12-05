@@ -214,24 +214,24 @@ Resources:
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/ReturnJsonTest.yaml"
       TimeoutInMinutes: 5
 
-  # LambdaFunctionInvokePermission:
-  #   Type: AWS::Lambda::Permission
-  #   Properties:
-  #     Action: lambda:InvokeFunction
-  #     FunctionName: !GetAtt ReturnJsonTestStack.Outputs.LambdaFunctionArn
-  #     Principal: elasticloadbalancing.amazonaws.com
-  #     SourceArn: !Sub "arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/${FunctionName}-tg/*"
+  LambdaFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt ReturnJsonTestStack.Outputs.LambdaFunctionArn
+      Principal: elasticloadbalancing.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/ReturnJsonTest-tg/*"
 
-  # LambdaFunctionTargetGroup:
-  #   Type: AWS::ElasticLoadBalancingV2::TargetGroup
-  #   DeletionPolicy: Delete
-  #   DependsOn: LambdaFunctionInvokePermission
-  #   Properties:
-  #     Name: "ReturnJsonTest-tg"
-  #     HealthCheckEnabled: false
-  #     TargetType: lambda
-  #     Targets:
-  #       - Id: !GetAtt ReturnJsonTestStack.Outputs.LambdaFunctionArn
+  LambdaFunctionTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    DeletionPolicy: Delete
+    DependsOn: LambdaFunctionInvokePermission
+    Properties:
+      Name: "ReturnJsonTest-tg"
+      HealthCheckEnabled: false
+      TargetType: lambda
+      Targets:
+        - Id: !GetAtt ReturnJsonTestStack.Outputs.LambdaFunctionArn
 
 Outputs:
   IAMResourceToS3LambdaFunctionArn:

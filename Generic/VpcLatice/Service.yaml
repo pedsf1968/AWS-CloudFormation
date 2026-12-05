@@ -1,6 +1,6 @@
 ---
 AWSTemplateFormatVersion: "2010-09-09"
-Description:  This template create Tables and Route Tables
+Description:  This template create VPC Latice Service Access With Custom Domain Name
 
 Parameters:
   # Global parameters
@@ -95,11 +95,11 @@ Resources:
           Value: !Ref AWS::StackName
 
 Outputs:
-  ServiceArn:
+  VpcLatticeServiceArn:
     Value: !GetAtt VpcLatticeService.Arn
-  ServiceDnsName:
+  VpcLatticeServiceDnsName:
     Value: !GetAtt VpcLatticeService.DnsEntry.DomainName
-  ServiceHostedZoneId:
+  VpcLatticeServiceHostedZoneId:
     Value: !GetAtt VpcLatticeService.DnsEntry.HostedZoneId
-  ServiceId:
+  VpcLatticeServiceId:
     Value: !GetAtt VpcLatticeService.Id

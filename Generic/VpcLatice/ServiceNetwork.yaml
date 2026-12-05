@@ -1,0 +1,154 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  This template create VPC Latice ServiceNetwork Access With Custom Domain Name
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: ""
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  AuthType:
+    AllowedValues: ["NONE", "AWS_IAM"]
+    Default: "NONE"
+    Description: "Authentication type for the VPC Lattice service"
+    Type: String
+  DomainName:
+    Default: "corp.internal"
+    Description: >-
+      This value is used to complete unqualified DNS hostnames. If you're using
+      AmazonProvidedDNS in us-east-1, specify ec2.internal. If you're using
+      AmazonProvidedDNS in another Region, specify region.compute.internal
+      (for example, ap-northeast-1.compute.internal). Otherwise, specify a
+      domain name (for example, MyCompany.com).
+    Type: String
+  HostedZoneId:
+    Default: ""
+    Description: "Hosted Zone ID for the domain name"
+    Type: String
+  Name:
+    AllowedPattern: "^(?!servicenetwork-)(?![-])(?!.*[-]$)(?!.*[-]{2})[a-z0-9-]+$"
+    Default: "vlsn"
+    Description: >-
+      The name of the service network. The name must be unique to the account. The valid characters are a-z, 0-9, and hyphens (-). 
+      You can't use a hyphen as the first or last character, or immediately after another hyphen. If you don't specify a name, 
+      CloudFormation generates one. However, if you specify a name, and later want to replace the resource, you must specify a new name.
+    MaxLength: 63
+    MinLength: 3
+    Type: String
+  SecurityGroupIds:
+    Description: "List of security group IDs to associate with the VPC Lattice service network"
+    Type: CommaDelimitedList
+  ServiceIdentifier:
+    Default: ""
+    Description: "Identifier of the VPC Lattice service to associate with the service network"
+    Type: String
+  SharingEnabled:
+    AllowedValues: ["false", "true"]
+    Default: "false"
+    Description: Enable sharing of the VPC Lattice service network
+    Type: String
+  VpcIdentifier:
+    Description: "Identifier of the VPC to associate with the VPC Lattice service network"
+    Type: String
+
+Conditions:
+  IsSharingEnabled: !Equals [!Ref SharingEnabled, "true"]
+  hasServiceIdentifier: !Not [!Equals [!Ref ServiceIdentifier, ""]]
+
+Resources:
+  VpcLatticeServiceNetwork:
+    Type: AWS::VpcLattice::ServiceNetwork
+    Properties:
+      AuthType: !Ref AuthType
+      Name: !Ref Name
+      SharingConfig: 
+        enabled: !If [IsSharingEnabled, true, false]
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: Name
+          Value: !Ref Name
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: StackName
+          Value: !Ref AWS::StackName
+
+  VpcLaticeServiceNetworkServiceAssociation:
+    Type: AWS::VpcLattice::ServiceNetworkServiceAssociation
+    Condition: hasServiceIdentifier
+    Properties:
+      # DnsEntry:
+      #   DomainName: !Ref DomainName
+      #   HostedZoneId: !Ref HostedZoneId
+      ServiceIdentifier: !Ref ServiceIdentifier
+      ServiceNetworkIdentifier: !GetAtt VpcLatticeServiceNetwork.Arn
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: Name
+          Value: !Ref Name
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: StackName
+          Value: !Ref AWS::StackName
+
+  VpcLatticeServiceNetworkVpcAssociation:
+    Type: AWS::VpcLattice::ServiceNetworkVpcAssociation
+    Condition: hasServiceIdentifier
+    Properties:
+      # DnsOptions: 
+      #   DnsOptions
+      # PrivateDnsEnabled: Boolean
+      SecurityGroupIds: !Ref SecurityGroupIds
+      ServiceNetworkIdentifier: !GetAtt VpcLatticeServiceNetwork.Arn
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: Name
+          Value: !Ref Name
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: StackName
+          Value: !Ref AWS::StackName
+      VpcIdentifier: !Ref VpcIdentifier
+
+Outputs:
+  VpcLatticeServiceNetworkArn:
+    Description: ARN of the VPC Lattice service network
+    Value: !GetAtt VpcLatticeServiceNetwork.Arn
+
+  VpcLatticeServiceNetworkId:
+    Description: ID of the VPC Lattice service network
+    Value: !GetAtt VpcLatticeServiceNetwork.Id

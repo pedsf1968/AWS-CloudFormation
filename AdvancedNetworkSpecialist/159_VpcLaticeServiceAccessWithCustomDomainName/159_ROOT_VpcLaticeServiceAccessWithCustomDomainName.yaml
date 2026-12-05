@@ -73,7 +73,7 @@ Parameters:
 
   # Network parameters
   ApplicationName:
-    Default: "Application"
+    Default: "application"
     Description: "Name for the application network resources"
     Type: String
   ApplicationVpcCidrBlock:
@@ -123,6 +123,28 @@ Parameters:
     Type: String
 
 Resources:
+  # Queue:
+  #   Type: AWS::CloudFormation::Stack
+  #   DeletionPolicy: Delete
+  #   UpdateReplacePolicy: Retain
+  #   Metadata:
+  #     com.aws.cloudformation.Context:
+  #       trust:
+  #         src: infer
+  #         conf: low
+  #         note: "rationale not documented"
+  #       why: "Deploys the SQS queue used by CloudFormation other's stacks to save resources information in S3."
+  #   Properties:
+  #     TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_SQS.yaml"
+  #     TimeoutInMinutes: 5
+  #     Parameters:
+  #       Bucket: !Ref Bucket
+  #       BucketKey: !Ref BucketKey
+  #       BucketObject: !Ref BucketObject
+  #       EnvironmentName: !Ref EnvironmentName
+  #       ProjectName: !Ref ProjectName
+  #       SaveInS3File: !Ref SaveInS3File
+
   Lambdas:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
@@ -145,6 +167,7 @@ Resources:
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
         ApplicationLogLevel: DEBUG
+
 
   VpcAndSubnets:
     Type: AWS::CloudFormation::Stack
@@ -212,6 +235,7 @@ Resources:
   SecurityGroups:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     DependsOn:
       - Lambdas
     UpdateReplacePolicy: Delete
@@ -241,6 +265,10 @@ Resources:
         ClientName: !Ref ClientName
         ClientVpcId: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds
         ClientSecurityGroupIngressIp: "88.188.126.220/32"
+        # VPC Lattice Security Group parameters
+        VpcLaticeName: "VpcLatice"
+        VpcLaticeVpcId: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds
+        VpcLaticeSecurityGroupIngressCidr: !Ref ClientVpcCidrBlock
 
   Instances:
     Type: AWS::CloudFormation::Stack
@@ -344,4 +372,7 @@ Resources:
         CustomDomainName: !Sub "${ApplicationName}.${DomainName}"
         DomainName: !Ref DomainName
         HostedZoneId: !GetAtt Route53.Outputs.HostedZoneId
+        VpcLaticeName: !Sub "${ApplicationName}-vl"
+        SecurityGroupIds: !GetAtt SecurityGroups.Outputs.VpcLaticeSecurityGroupId
         TargetId: !GetAtt Lambdas.Outputs.ReturnJsonTestLambdaFunctionArn
+        VpcIdentifier: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds

@@ -1,0 +1,368 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:
+  This template for creating lambda to get IAM resources type and backup and send to SQS
+  # Event JSON to test Lambda
+  # {
+  #   "ResourceProperties": {
+  #     "Bucket": "hawkfund-cloudformation",
+  #     "BucketKey": "hawkfund-cloudformation/54_VPCGatewayEndpointForS3",
+  #     "BucketObject": "Data.json",
+  #     "Region": "eu-west-3",
+  #     "ResourceType": "Instance",
+  #     "Key": "eu-west-3:ANS:dev:EC2:Role:MyRole",
+  #     "Value": "i-02e4e2dd113397d4e"
+  #   }
+  # }
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: "Datas"
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: ["false", "true"]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  ApplicationLogLevel:
+    AllowedValues: [TRACE,DEBUG,INFO,WARN,ERROR,FATAL]
+    Default: TRACE
+    Description: |
+      Set this property to filter the application logs for your function that Lambda sends to CloudWatch. 
+      Lambda only sends application logs at the selected level of detail and lower, 
+      where TRACE is the highest level and FATAL is the lowest.
+    Type: String
+  CreateRole:
+    AllowedValues: [ "false", "true" ]
+    Default: "true"
+    Description: "Save resources information in s3 file"
+    Type: String
+  FunctionName:
+    Default: IAMResourceToSQS
+    Description: "Lambda function name"
+    Type: String
+  LogFormat:
+    AllowedValues: [Text, JSON]
+    Default: JSON
+    Description: |
+      The format in which Lambda sends your function's application and system logs to CloudWatch.
+      Select between plain text and structured JSON.
+    Type: String
+  LogGroupClass:
+    AllowedValues: [STANDARD, INFREQUENT_ACCESS]
+    Default: STANDARD
+    Description: Specifies the log group class for this log group.
+    Type: String
+  QueueArn:
+    Description: "ARN of the SQS queue to send messages"
+    Type: String
+  QueueUrl:
+    Description: "URL of the SQS queue to send messages"
+    Type: String
+  RetentionInDays:
+    AllowedValues:
+      [1,3,5,7,14,30,60,90,120,150,180,365,400,545,731,1096,1827,2192,2557,2922,3288,3653]
+    Default: 1
+    Description: |
+      The number of days to retain the log events in the specified log group.
+      Possible values are: 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, and 3653.
+    Type: String
+  Runtime:
+    Type: String
+    Default: "python3.12"
+    AllowedValues: ["python3.10", "python3.11", "python3.12"]
+    Description: "Python runtime version"
+  SystemLogLevel:
+    AllowedValues: [DEBUG, INFO, WARN]
+    Default: WARN
+    Description: |
+      Set this property to filter the system logs for your function that Lambda sends to CloudWatch.
+      Lambda only sends system logs at the selected level of detail and lower,
+      where DEBUG is the highest level and WARN is the lowest.
+    Type: String
+
+Conditions:
+  CreateRole: !Equals [!Ref CreateRole, "true" ]
+  SaveInS3File: !And 
+    - !Equals [!Ref CreateRole, "true" ]
+    - !Equals [ !Ref SaveInS3File, "true"]
+
+Resources:
+  LambdaFunctionRole:
+    Type: AWS::IAM::Role
+    Condition: CreateRole
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+            Action:
+              - sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: SendMessageToSQS
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource: !!Ref QueueArn
+        - PolicyName: !Sub "${FunctionName}Policy"
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - iam:GetInstanceProfile
+                  - iam:GetRole
+                  - iam:GetRolePolicy
+                  - iam:ListInstanceProfiles
+                  - iam:ListInstanceProfilesForRole
+                  - iam:ListInstanceProfileTags
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListRolePolicies
+                  - iam:ListRoles
+                  - iam:ListRoleTags
+                Resource:
+                  - "*"
+      RoleName: !Sub "${FunctionName}Role"
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: Name
+          Value: !Sub "${ProjectName}-${EnvironmentName}-${FunctionName}"
+        - Key: StackName
+          Value: !Ref AWS::StackName
+
+  LambdaFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupClass: !Ref LogGroupClass
+      LogGroupName: !Sub "/aws/lambda/${FunctionName}"
+      RetentionInDays: !Ref RetentionInDays
+    UpdateReplacePolicy: Delete
+
+  LambdaFunction:
+    Type: AWS::Lambda::Function
+    DeletionPolicy: Delete
+    Environment:
+      Variables:
+        QUEUE_URL: !Ref QueueUrl
+    Properties:
+      Code:
+        ZipFile: |
+          import boto3
+          import cfnresponse
+          import json
+          import logging
+
+          from datetime import datetime
+          from typing import Any
+          from botocore.exceptions import ClientError
+
+          # Configure logging
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          # AWS clients
+          sqs_client = boto3.client("sqs")
+          queue_url = __import__("os").environ["QUEUE_URL"]
+
+          def fetch_resource_data(
+              region: str,
+              resource_type: str,
+              resource_id: str
+          ) -> dict:
+
+              logger.info(
+                  f"Fetching IAM resource {resource_type}: {resource_id}"
+              )
+
+              iam_client = boto3.client("iam", region_name=region)
+
+              match resource_type:
+                  case "InstanceProfile":
+                      return iam_client.get_instance_profile(
+                          InstanceProfileName=resource_id
+                      )["InstanceProfile"]
+
+                  case "Role":
+                      return iam_client.get_role(
+                          RoleName=resource_id
+                      )["Role"]
+
+                  case _:
+                      raise ValueError(
+                          f"Unsupported resource type: {resource_type}"
+                      )
+
+          def json_serial(obj: Any):
+              """Serialize datetime objects."""
+              if isinstance(obj, datetime):
+                  return obj.isoformat()
+
+              raise TypeError(
+                  f"Type {type(obj)} not serializable"
+              )
+
+          def send_to_sqs(message: dict) -> dict:
+
+              logger.info("Sending IAM resource to SQS.")
+
+              response = sqs_client.send_message(
+                  QueueUrl=queue_url,
+                  MessageBody=json.dumps(
+                      message,
+                      default=json_serial
+                  )
+              )
+
+              logger.info(
+                  f"Message sent successfully. "
+                  f"MessageId: {response['MessageId']}"
+              )
+
+              return response
+
+          def lambda_handler(event, context):
+
+              response_data = {}
+
+              logger.info(f"Received event: {json.dumps(event)}")
+
+              try:
+
+                  # Handle CloudFormation deletion without sending a message
+                  if event["RequestType"] == "Delete":
+                      cfnresponse.send(
+                          event,
+                          context,
+                          cfnresponse.SUCCESS,
+                          {},
+                          "CustomResourcePhysicalID"
+                      )
+                      return
+
+                  properties = event["ResourceProperties"]
+
+                  region = properties["Region"]
+                  resource_type = properties["ResourceType"]
+                  parameter_key = properties["Key"]
+                  resource_id = properties["Value"]
+
+                  logger.info(
+                      f"Resource type: {resource_type}, "
+                      f"Region: {region}, "
+                      f"ID: {resource_id}"
+                  )
+
+                  # Retrieve IAM resource
+                  resource_data = fetch_resource_data(
+                      region,
+                      resource_type,
+                      resource_id
+                  )
+
+                  # Build SQS message
+                  message = {
+                      "Region": region,
+                      "ResourceType": resource_type,
+                      "Key": parameter_key,
+                      "Value": resource_id,
+                      "ResourceData": resource_data,
+                      "Timestamp": datetime.utcnow().isoformat()
+                  }
+
+                  logger.info("IAM resource retrieved successfully.")
+
+                  # Send JSON message to SQS
+                  sqs_response = send_to_sqs(message)
+
+                  response_data["Value"] = resource_id
+                  response_data["MessageId"] = sqs_response["MessageId"]
+
+                  # Notify CloudFormation
+                  cfnresponse.send(
+                      event,
+                      context,
+                      cfnresponse.SUCCESS,
+                      response_data,
+                      "CustomResourcePhysicalID"
+                  )
+
+              except Exception as err:
+
+                  logger.error(
+                      "Error processing IAM resource.",
+                      exc_info=True
+                  )
+
+                  response_data["Data"] = str(err)
+
+                  cfnresponse.send(
+                      event,
+                      context,
+                      cfnresponse.FAILED,
+                      response_data,
+                      "CustomResourcePhysicalID"
+                  )
+
+      Description: Retrieve IAM resource information and send JSON data to SQS.
+      FunctionName: !Ref FunctionName
+      Handler: index.lambda_handler
+      LoggingConfig:
+        ApplicationLogLevel: INFO
+        LogFormat: !Ref LogFormat
+        LogGroup: !Sub "/aws/lambda/${FunctionName}"
+        SystemLogLevel: !Ref SystemLogLevel
+      MemorySize: 128
+      Role: !If 
+      - CreateRole
+      - !GetAtt LambdaFunctionRole.Arn
+      - !Join [ ":", [ "arn:aws:iam:", !Ref "AWS::AccountId", !Sub "role/${FunctionName}Role" ] ]
+      Runtime: !Ref Runtime
+      Timeout: 50
+    UpdateReplacePolicy: Delete
+
+Outputs:
+  LambdaFunctionArn:
+    Description: ARN of the Lambda Function
+    Value: !GetAtt LambdaFunction.Arn
+  LogGroupId:
+    Description: Lambda Function Log Group Id
+    Value: !Ref LambdaFunctionLogGroup
+  RoleArn:
+    Description: Lambda Function Role Arn
+    Value: !If [ CreateRole, !GetAtt LambdaFunctionRole.Arn, "" ]
