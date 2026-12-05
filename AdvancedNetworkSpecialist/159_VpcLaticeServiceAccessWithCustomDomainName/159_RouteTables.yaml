@@ -1,0 +1,146 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  This template create Tables and Route Tables
+
+Parameters:  
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: "159_VpcLaticeServiceAccessWithCustomDomainName"
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  BucketRegion:
+    AllowedValues: ["eu-west-3", "eu-central-1"]
+    Default: "eu-west-3"
+    Description: "Region where is the Bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "true"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  ApplicationName:
+    Default: "Application"
+    Description: "Name for the application network resources"
+    Type: String
+  ApplicationVpcId:
+    Description: "VPC ID for the application VPC"
+    Type: String
+  ApplicationPublicSubnetId:
+    Description: "Public Subnet ID for the application VPC"
+    Type: String
+  ApplicationInternetGatewayId:
+    Description: "Internet Gateway ID for the application VPC"
+    Type: String
+  ClientName:
+    Default: "Client"
+    Description: "Name for the client network resources"
+    Type: String
+  ClientVpcId:
+    Description: "VPC ID for the client VPC" 
+    Type: String
+  ClientPublicSubnetId:
+    Description: "Public Subnet ID for the client VPC"
+    Type: String
+  ClientInternetGatewayId:
+    Description: "Internet Gateway ID for the client VPC"
+    Type: String
+
+
+Resources:
+
+  # Route, Route Table and Associations
+  ApplicationRouteTableStack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VPC/RouteTable.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        VpcId: !Ref ApplicationVpcId
+        RouteTableName: !Sub "${ApplicationName}-Route-Table"
+        SubnetId: !Ref ApplicationPublicSubnetId
+
+  ApplicationPublicSubnetRouteStack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VPC/Route.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        DestinationCidrBlock: "0.0.0.0/0"
+        RouteTableId: !GetAtt ApplicationRouteTableStack.Outputs.RouteTableId
+        RouteTableName: !Sub "${ApplicationName}-Route-Table"
+        TargetType: "InternetGateway"
+        TargetId: !Ref ApplicationInternetGatewayId
+
+  ClientRouteTableStack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VPC/RouteTable.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        VpcId: !Ref ClientVpcId
+        RouteTableName: !Sub "${ClientName}-Route-Table"
+        SubnetId: !Ref ClientPublicSubnetId
+
+  ClientPublicSubnetRouteStack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VPC/Route.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        DestinationCidrBlock: "0.0.0.0/0"
+        RouteTableId: !GetAtt ClientRouteTableStack.Outputs.RouteTableId
+        RouteTableName: !Sub "${ClientName}-Route-Table"
+        TargetType: "InternetGateway"
+        TargetId: !Ref ClientInternetGatewayId

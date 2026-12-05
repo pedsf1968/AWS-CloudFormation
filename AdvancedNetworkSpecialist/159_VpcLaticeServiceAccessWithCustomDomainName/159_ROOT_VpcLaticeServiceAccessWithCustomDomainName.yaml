@@ -1,0 +1,378 @@
+# aws cloudformation validate-template --template-body file:/54_VPCPeeringAcrossAccount.yaml
+# aws cloudformation create-stack --stack-name ANS-159 --template-body file://159_ROOT_VpcLaticeServiceAccessWithCustomDomainName.yaml --region eu-west-3 --capabilities CAPABILITY_IAM
+# aws cloudformation delete-stack --stack-name ANS-159 --region eu-west-3
+#
+
+AWSTemplateFormatVersion: "2010-09-09"
+Description: This template deploys a VPC, Public and Private Subnets, Internet Gateway, Route Table, Custom DNS and Instances
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "Project Configuration"
+        Parameters:
+          - ProjectName
+          - EnvironmentName
+      - Label:
+          default: "Configuration"
+        Parameters:
+          - Bucket
+          - BucketKey
+          - BucketObject
+          - SaveInS3File
+      - Label:
+          default: "Application Configuration"
+        Parameters:
+          - ApplicationName
+          - ApplicationVpcCidrBlock
+          - ApplicationPublicSubnetCidrBlock
+          - ApplicationInstanceType
+      - Label:
+          default: "Client Configuration"
+        Parameters:
+          - ClientName
+          - ClientVpcCidrBlock
+          - ClientPublicSubnetCidrBlock
+          - ClientInstanceType
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: "159_VpcLaticeServiceAccessWithCustomDomainName"
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  BucketRegion:
+    AllowedValues: ["eu-west-3", "eu-west-2", "eu-central-1"]
+    Default: "eu-west-3"
+    Description: "Region where is the Bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "true"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Network parameters
+  ApplicationName:
+    Default: "application"
+    Description: "Name for the application network resources"
+    Type: String
+  ApplicationVpcCidrBlock:
+    Default: "10.0.0.0/16"
+    Description: "CIDR block for the application VPC"
+    Type: String
+  ApplicationPublicSubnetCidrBlock:
+    Default: "10.0.0.0/24"
+    Description: "CIDR block for the application subnet"
+    Type: String
+
+  ClientName:
+    Default: "Client"
+    Description: "Name for the client network resources"
+    Type: String
+  ClientVpcCidrBlock:
+    Default: "10.10.0.0/16"
+    Description: "CIDR block for the client VPC"
+    Type: String
+  ClientPublicSubnetCidrBlock:
+    Default: "10.10.0.0/24"
+    Description: "CIDR block for the client subnet"
+    Type: String
+
+  DomainName:
+    Default: "corp.internal"
+    Description: >-
+      This value is used to complete unqualified DNS hostnames. If you're using
+      AmazonProvidedDNS in us-east-1, specify ec2.internal. If you're using
+      AmazonProvidedDNS in another Region, specify region.compute.internal
+      (for example, ap-northeast-1.compute.internal). Otherwise, specify a
+      domain name (for example, MyCompany.com).
+    Type: String
+
+  # Instances parameters
+  ApplicationInstanceType:
+    Default: "t3a.micro"
+    Description: "Instance type for the application instance"
+    Type: String
+  ClientInstanceType:
+    Default: "t3a.micro"
+    Description: "Instance type for the client instance"
+    Type: String
+  KeyName:
+    Default: "ec2-keypair-eu-west-3-default"
+    Description: "Instances Key name"
+    Type: String
+
+Resources:
+  # Queue:
+  #   Type: AWS::CloudFormation::Stack
+  #   DeletionPolicy: Delete
+  #   UpdateReplacePolicy: Retain
+  #   Metadata:
+  #     com.aws.cloudformation.Context:
+  #       trust:
+  #         src: infer
+  #         conf: low
+  #         note: "rationale not documented"
+  #       why: "Deploys the SQS queue used by CloudFormation other's stacks to save resources information in S3."
+  #   Properties:
+  #     TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_SQS.yaml"
+  #     TimeoutInMinutes: 5
+  #     Parameters:
+  #       Bucket: !Ref Bucket
+  #       BucketKey: !Ref BucketKey
+  #       BucketObject: !Ref BucketObject
+  #       EnvironmentName: !Ref EnvironmentName
+  #       ProjectName: !Ref ProjectName
+  #       SaveInS3File: !Ref SaveInS3File
+
+  Lambdas:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Deploys the Lambda-related resources used by the network stack and provides common infrastructure parameters to the nested template."
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_Lambdas.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationLogLevel: DEBUG
+
+
+  VpcAndSubnets:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - Lambdas
+    UpdateReplacePolicy: Retain 
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Creates the VPCs and subnets used by the network infrastructure and exposes their identifiers to dependent nested stacks."
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_VpcAndSubnets.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        # Application VPC and Subnet parameters
+        ApplicationName: !Ref ApplicationName
+        ApplicationVpcCidrBlock: !Ref ApplicationVpcCidrBlock
+        ApplicationPublicSubnetCidrBlock: !Ref ApplicationPublicSubnetCidrBlock
+        # Client VPC and Subnet parameters
+        ClientName: !Ref ClientName
+        ClientVpcCidrBlock: !Ref ClientVpcCidrBlock
+        ClientPublicSubnetCidrBlock: !Ref ClientPublicSubnetCidrBlock
+
+  Gateways:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - Lambdas
+      # - Roles
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Creates Internet Gateways for the configured VPCs and exposes their identifiers for route configuration."
+    UpdateReplacePolicy: Retain
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_Gateway.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        # Application Gateway parameters
+        ApplicationName: !Ref ApplicationName
+        ApplicationVpcId: !GetAtt VpcAndSubnets.Outputs.ApplicationVpcIds
+        # Client Gateway parameters
+        ClientName: !Ref ClientName
+        ClientVpcId: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds
+
+  SecurityGroups:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    DependsOn:
+      - Lambdas
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Creates security groups for the configured VPCs using the supplied ingress CIDR and exposes their identifiers to the instance stack."
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_SecurityGroups.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        # Application Security Group parameters
+        ApplicationName: !Ref ApplicationName
+        ApplicationVpcId: !GetAtt VpcAndSubnets.Outputs.ApplicationVpcIds
+        ApplicationSecurityGroupIngressCidr: !Ref ClientVpcCidrBlock
+        ApplicationSecurityGroupIngressIp: "88.188.126.220/32"
+        # Client Security Group parameters
+        ClientName: !Ref ClientName
+        ClientVpcId: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds
+        ClientSecurityGroupIngressIp: "88.188.126.220/32"
+        # VPC Lattice Security Group parameters
+        VpcLaticeName: "VpcLatice"
+        VpcLaticeVpcId: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds
+        VpcLaticeSecurityGroupIngressCidr: !Ref ClientVpcCidrBlock
+
+  Instances:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - Lambdas
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Deploys EC2 instances into the configured subnets using the supplied instance types, security groups, Elastic IP settings, and regional key pair names."
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_Instances.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationName: !Ref ApplicationName
+        ApplicationInstanceType: !Ref ApplicationInstanceType
+        ApplicationSubnetId: !GetAtt VpcAndSubnets.Outputs.ApplicationPublicSubnetIds
+        ApplicationSecurityGroup: !GetAtt SecurityGroups.Outputs.ApplicationSecurityGroupId
+        ApplicationVpcId: !GetAtt VpcAndSubnets.Outputs.ApplicationVpcIds
+        ClientName: !Ref ClientName
+        ClientInstanceType: !Ref ClientInstanceType
+        ClientSubnetId: !GetAtt VpcAndSubnets.Outputs.ClientPublicSubnetIds
+        ClientSecurityGroup: !GetAtt SecurityGroups.Outputs.ClientSecurityGroupId
+        KeyName: !Ref KeyName
+
+  # Create Route Tables and Routes between subnets
+  RouteTables:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - Lambdas
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Creates route tables and configures routing between the supplied VPC subnets and Internet Gateways."
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_RouteTables.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationName: !Ref ApplicationName
+        ApplicationVpcId: !GetAtt VpcAndSubnets.Outputs.ApplicationVpcIds
+        ApplicationPublicSubnetId: !GetAtt VpcAndSubnets.Outputs.ApplicationPublicSubnetIds
+        ApplicationInternetGatewayId: !GetAtt Gateways.Outputs.ApplicationInternetGatewayId
+        ClientName: !Ref ClientName
+        ClientVpcId: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds
+        ClientPublicSubnetId: !GetAtt VpcAndSubnets.Outputs.ClientPublicSubnetIds
+        ClientInternetGatewayId: !GetAtt Gateways.Outputs.ClientInternetGatewayId
+
+  Route53:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_Route53.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        DomainName: !Ref DomainName
+        ApplicationVpcId: !GetAtt VpcAndSubnets.Outputs.ApplicationVpcIds
+        ClientVpcId: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds
+
+  VpcLatice:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/159_VpcLatice.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        CustomDomainName: !Sub "${ApplicationName}.${DomainName}"
+        DomainName: !Ref DomainName
+        HostedZoneId: !GetAtt Route53.Outputs.HostedZoneId
+        VpcLaticeName: !Sub "${ApplicationName}-vl"
+        SecurityGroupIds: !GetAtt SecurityGroups.Outputs.VpcLaticeSecurityGroupId
+        TargetId: !GetAtt Lambdas.Outputs.ReturnJsonTestLambdaFunctionArn
+        VpcIdentifier: !GetAtt VpcAndSubnets.Outputs.ClientVpcIds

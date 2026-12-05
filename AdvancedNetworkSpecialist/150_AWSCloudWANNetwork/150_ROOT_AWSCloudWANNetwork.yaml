@@ -1,10 +1,10 @@
 # aws cloudformation validate-template --template-body file:/54_VPCPeeringAcrossAccount.yaml
 # aws cloudformation create-stack --stack-name ANS-150 --template-body file://150_ROOT_AWSCloudWANNetwork.yaml --region eu-west-3 --capabilities CAPABILITY_IAM
 # aws cloudformation create-stack --stack-name ANS-150 --template-body file://150_ROOT_AWSCloudWANNetwork.yaml --region eu-central-1 --capabilities CAPABILITY_IAM
-# aws cloudformation create-stack --stack-name ANS-150 --template-body file://150_ROOT_AWSCloudWANNetwork.yaml --region ap-northeast-2 --capabilities CAPABILITY_IAM
+# aws cloudformation create-stack --stack-name ANS-150 --template-body file://150_ROOT_AWSCloudWANNetwork.yaml --region eu-west-2 --capabilities CAPABILITY_IAM
 # aws cloudformation delete-stack --stack-name ANS-150 --region eu-west-3
 # aws cloudformation delete-stack --stack-name ANS-150 --region eu-central-1
-# aws cloudformation delete-stack --stack-name ANS-150 --region ap-northeast-2
+# aws cloudformation delete-stack --stack-name ANS-150 --region eu-west-2
 #
 # Steps:
 # 1 - Launch Phase1 on account 1
@@ -12,6 +12,7 @@
 # 3 - Launch Phase1 on account 3
 # 4 - Launch Phase2 on account 1
 # 5 - Launch Phase3 on account 1
+# 6 - Launch Phase4 on account 1
 
 
 AWSTemplateFormatVersion: "2010-09-09"
@@ -61,7 +62,7 @@ Parameters:
     Description: "File to store data in the bucket"
     Type: String
   BucketRegion:
-    AllowedValues: ["eu-west-3", "eu-central-1"]
+    AllowedValues: ["eu-west-3", "eu-west-2", "eu-central-1"]
     Default: "eu-west-3"
     Description: "Region where is the Bucket"
     Type: String
@@ -81,8 +82,12 @@ Parameters:
     Description: "Save resources information in s3 file"
     Type: String
 
+  # Phase1: Création of Global Network
+  # Phase2: Création of Core Network
+  # Phase3: Création of VPC Attachments
+  # Phase4: Création of Routes to Core Network
   Phase:
-    AllowedValues: [ "Phase1", "Phase2", "Phase3" ]
+    AllowedValues: [ "Phase1", "Phase2", "Phase3", "Phase4" ]
     Default: Phase1
     Description: "Deploy successively Phase1 and Phase2"
     Type: String
@@ -99,61 +104,86 @@ Parameters:
   ThirdRegion:
     Description: Region of the third AWS Account
     Type: String
-    Default: ap-northeast-2
+    Default: eu-west-2
 
 Mappings:
   RegionMap:
     eu-west-3:
-      DefaultRouteTableNames: "Public-Dev-RT,Public-Prod-RT"
-      GroupNames: "Paris-Dev-SG,Paris-Prod-SG"
-      InstanceElasticIPs: "true,true"
-      InstanceIngressCidrIp: "88.188.126.220/32"
-      InstanceNames: "Dev-Instance,Prod-Instance"
-      InstanceTypes: "t3a.micro,t3a.micro"
-      InternetGatewayNames: "Paris-Dev-IGW,Paris-Prod-IGW"
-      KeyName: "dso-paris"
-      MapPublicIpOnLaunch: "true,true"
-      SubnetCidrBlocks: "10.1.0.0/24,172.17.0.0/24"
-      SubnetNames: "Public-Dev,Public-Prod"
-      VpcCidrBlocks: "10.1.0.0/16,172.17.0.0/16"
+      # Network configuration for Paris region
       VpcCount: 2
       VpcNames: "Paris-Dev,Paris-Prod"
+      VpcCidrBlocks: "10.1.0.0/16,172.17.0.0/16"
+      SubnetNames: "Public-Dev,Public-Prod"
+      SubnetCidrBlocks: "10.1.0.0/24,172.17.0.0/24"
+      CoreNetworkDestinationCidrBlocks: "10.0.0.0/8,172.0.0.0/8"
+      CoreNetworkShareDestinationCidrBlocks: "192.168.0.0/16"
+      DefaultRouteTableNames: "Public-Dev-RT,Public-Prod-RT"
+      InternetGatewayNames: "Paris-Dev-IGW,Paris-Prod-IGW"
+      VpcAttachmentSegmentNames: "Development,Production"
+      # Instance configuration for Paris region
+      InstanceNames: "Paris-Dev-Instance,Paris-Prod-Instance"
+      InstanceTypes: "t3a.micro,t3a.micro"
+      KeyName: "ec2-keypair-eu-west-3-default"
+      MapPublicIpOnLaunch: "true,true"
+      InstanceElasticIPs: "true,true"
+      GroupNames: "Paris-Dev-SG,Paris-Prod-SG"
+      SecurityGroupIngressCidrs: "10.0.0.0/24,172.0.0.0/8"
+      SecurityGroupIngressIp: "88.188.126.220/32"
     eu-central-1:
-      DefaultRouteTableNames: "Public-Dev-RT"
-      GroupNames: "Frankfurt-Dev-SG"
-      InstanceElasticIPs: "true"
-      InstanceIngressCidrIp: "88.188.126.220/32"
-      InstanceNames: "Frankfurt-Dev-Instance"
-      InstanceTypes: "t3a.micro"
-      InternetGatewayNames: "Frankfurt-Dev-IGW"
-      KeyName: "dso-francfort"
-      MapPublicIpOnLaunch: "true"
-      SubnetCidrBlocks: "192.168.0.0/24"
-      SubnetNames: "Public-Dev"
-      VpcCidrBlocks: "192.168.0.0/16"
+      # Network configuration for Frankfurt region
       VpcCount: 1
       VpcNames: "Frankfurt-Dev"
-    ap-northeast-2:
-      DefaultRouteTableNames: "Public-Dev-RT,Public-Prod-RT"
-      GroupNames: "Seoul-Dev-SG,Seoul-Prod-SG"
-      InstanceElasticIPs: "true,true"
-      InstanceIngressCidrIp: "88.188.126.220/32"
-      InstanceNames: "Seoul-Dev-Instance,Seoul-Prod-Instance"
-      InstanceTypes: "t3a.micro,t3a.micro"
-      InternetGatewayNames: "Seoul-Dev-IGW,Seoul-Prod-IGW"
-      KeyName: "dso-seoul"
-      MapPublicIpOnLaunch: "true,true"
+      VpcCidrBlocks: "192.168.0.0/16"
+      SubnetNames: "Public-Dev"
+      SubnetCidrBlocks: "192.168.0.0/24"
+      CoreNetworkDestinationCidrBlocks: "10.0.0.0/8,172.0.0.0/8"
+      CoreNetworkShareDestinationCidrBlocks: ""
+      DefaultRouteTableNames: "Public-Dev-RT"
+      InternetGatewayNames: "Frankfurt-Dev-IGW"
+      VpcAttachmentSegmentNames: "Shared"
+      # Instance configuration for Frankfurt region
+      InstanceNames: "Frankfurt-Dev-Instance"
+      InstanceTypes: "t3a.micro"
+      KeyName: "ec2-keypair-eu-central-1-default"
+      MapPublicIpOnLaunch: "true"
+      InstanceElasticIPs: "true"
+      GroupNames: "Frankfurt-Dev-SG"
+      SecurityGroupIngressCidrs: "10.0.0.0/24,172.0.0.0/8"
+      SecurityGroupIngressIp: "88.188.126.220/32"
+    eu-west-2:
+      # Network configuration for London region
+      VpcCount: 2
+      VpcNames: "London-Dev,London-Prod"
+      VpcCidrBlocks: "10.0.0.0/16,172.16.0.0/16"
       SubnetNames: "Public-Dev,Public-Prod"
       SubnetCidrBlocks: "10.0.0.0/24,172.16.0.0/24"
-      VpcCidrBlocks: "10.0.0.0/16,172.16.0.0/16"
-      VpcCount: 2
-      VpcNames: "Seoul-Dev,Seoul-Prod"
+      CoreNetworkDestinationCidrBlocks: "10.0.0.0/8,172.0.0.0/8"
+      CoreNetworkShareDestinationCidrBlocks: "192.168.0.0/16"
+      DefaultRouteTableNames: "Public-Dev-RT,Public-Prod-RT"
+      InternetGatewayNames: "London-Dev-IGW,London-Prod-IGW"
+      VpcAttachmentSegmentNames: "Development,Production"
+      # Instance configuration for London region
+      InstanceNames: "London-Dev-Instance,London-Prod-Instance"
+      InstanceTypes: "t3a.micro,t3a.micro"
+      KeyName: "ec2-keypair-eu-west-2-default"
+      MapPublicIpOnLaunch: "true,true"
+      InstanceElasticIPs: "true,true"
+      GroupNames: "London-Dev-SG,London-Prod-SG"
+      SecurityGroupIngressCidrs: "10.0.0.0/24,172.0.0.0/8"
+      SecurityGroupIngressIp: "88.188.126.220/32"
 
 Resources:
   Lambdas:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
     UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Deploys the Lambda-related resources used by the network stack and provides common infrastructure parameters to the nested template."
     Properties:
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/150_Lambdas.yaml"
       TimeoutInMinutes: 5
@@ -171,7 +201,14 @@ Resources:
     DeletionPolicy: Delete
     DependsOn:
       - Lambdas
-    UpdateReplacePolicy: Retain
+    UpdateReplacePolicy: Retain 
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Creates the VPCs and subnets used by the network infrastructure and exposes their identifiers to dependent nested stacks."
     Properties:
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/150_VpcAndSubnets.yaml"
       TimeoutInMinutes: 5
@@ -196,6 +233,13 @@ Resources:
     DependsOn:
       - Lambdas
       # - Roles
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Creates Internet Gateways for the configured VPCs and exposes their identifiers for route configuration."
     UpdateReplacePolicy: Retain
     Properties:
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/150_Gateway.yaml"
@@ -217,6 +261,13 @@ Resources:
     DependsOn:
       - Lambdas
     UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Creates security groups for the configured VPCs using the supplied ingress CIDR and exposes their identifiers to the instance stack."
     Properties:
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/150_SecurityGroups.yaml"
       TimeoutInMinutes: 5
@@ -228,7 +279,8 @@ Resources:
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
         GroupNames: !FindInMap [RegionMap, !Ref "AWS::Region", GroupNames]
-        InstanceIngressCidrIp: !FindInMap [RegionMap, !Ref "AWS::Region", InstanceIngressCidrIp]
+        SecurityGroupIngressCidrs: !FindInMap [RegionMap, !Ref "AWS::Region", SecurityGroupIngressCidrs]
+        SecurityGroupIngressIp: !FindInMap [RegionMap, !Ref "AWS::Region", SecurityGroupIngressIp]
         InstanceVpcIds: !GetAtt VpcAndSubnets.Outputs.VpcIds
         VpcCount: !FindInMap [RegionMap, !Ref "AWS::Region", VpcCount]
 
@@ -238,6 +290,13 @@ Resources:
     DependsOn:
       - Lambdas
     UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Deploys EC2 instances into the configured subnets using the supplied instance types, security groups, Elastic IP settings, and regional key pair names."
     Properties:
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/150_Instances.yaml"
       TimeoutInMinutes: 5
@@ -263,6 +322,13 @@ Resources:
     DependsOn:
       - Lambdas
     UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Creates route tables and configures routing between the supplied VPC subnets and Internet Gateways."
     Properties:
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/150_RouteTables.yaml"
       TimeoutInMinutes: 5
@@ -273,8 +339,12 @@ Resources:
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
+        FirstRegion: !Ref FirstRegion
+        Phase: !Ref Phase
         InternetGatewayIds: !GetAtt Gateways.Outputs.InternetGatewayIds
         RouteTableNames: !FindInMap [RegionMap, !Ref "AWS::Region", DefaultRouteTableNames]
+        CoreNetworkDestinationCidrBlocks: !FindInMap [RegionMap, !Ref "AWS::Region", CoreNetworkDestinationCidrBlocks]
+        CoreNetworkShareDestinationCidrBlocks: !FindInMap [RegionMap, !Ref "AWS::Region", CoreNetworkShareDestinationCidrBlocks]
         SubnetIds: !GetAtt VpcAndSubnets.Outputs.VpcSubnetIds
         VpcIds: !GetAtt VpcAndSubnets.Outputs.VpcIds
         VpcCount: !FindInMap [RegionMap, !Ref "AWS::Region", VpcCount]
@@ -285,6 +355,13 @@ Resources:
     DependsOn:
       - Lambdas
     UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        trust:
+          src: infer
+          conf: low
+          note: "rationale not documented"
+        why: "Deploys the AWS Cloud WAN network-management resources using the configured global network, core network, edge locations, and deployment phase."
     Properties:
       TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/150_NetworkManager.yaml"
       TimeoutInMinutes: 15
@@ -300,8 +377,8 @@ Resources:
         EdgeLocations: !Join [ ",", [ !Ref FirstRegion, !Ref SecondRegion, !Ref ThirdRegion ] ]
         FirstRegion: !Ref FirstRegion
         Phase: !Ref Phase
+        SegmentNames: "Shared,Development,Production"
         SubnetNames: !FindInMap [RegionMap, !Ref "AWS::Region", SubnetNames]
+        VpcAttachmentSegmentNames: !FindInMap [RegionMap, !Ref "AWS::Region", VpcAttachmentSegmentNames]
         VpcCount: !FindInMap [RegionMap, !Ref "AWS::Region", VpcCount]
         VpcNames: !FindInMap [RegionMap, !Ref "AWS::Region", VpcNames]
-
-  

@@ -1,0 +1,207 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  This template create VPC Latice Listener Rule
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: ""
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  ListenerIdentifier:
+    Description: "Listener Identifier for the VPC Lattice listener"
+    Type: String
+  Name:
+    Default: "application"
+    Description: "Name for the VPC Lattice service"
+    Type: String
+  Priority:
+    Default: 1
+    Description: >-
+      "The priority assigned to the rule. Each rule for a specific listener must have a unique priority. The lower the priority number the higher the priority."
+    MinValue: 1
+    MaxValue: 2000
+    Type: Number
+  ServiceIdentifier:
+    Description: "Service Identifier for the VPC Lattice service"
+    Type: String
+  StatusCode:
+    Default: 200
+    Description: "Status code for the VPC Lattice listener rule"
+    MinValue: 100
+    MaxValue: 599
+    Type: Number
+  TargetGroupIdentifier:
+    Default: ""
+    Description: "Target Group Identifier for the VPC Lattice target group"
+    Type: String
+  Weight:
+    Default: 1
+    Description: "Weight for the VPC Lattice listener rule"
+    MinValue: 0
+    MaxValue: 999
+    Type: Number
+  MatchType:
+    AllowedValues:
+      - PATH
+      - HEADER
+      - METHOD
+    Default: PATH
+    Description: "Type of HTTP matching condition"
+    Type: String
+  PathMatchType:
+    AllowedValues:
+      - EXACT
+      - PREFIX
+    Default: PREFIX
+    Description: "Path matching strategy"
+    Type: String
+
+  PathValue:
+    Default: "/"
+    Description: "Path value to match"
+    Type: String
+
+  HeaderName:
+    Default: "Content-Type"
+    Description: "HTTP header name"
+    Type: String
+
+  HeaderMatchType:
+    AllowedValues:
+      - EXACT
+      - PREFIX
+      - CONTAINS
+    Default: EXACT
+    Description: "Header matching strategy"
+    Type: String
+
+  HeaderValue:
+    Default: "application/json"
+    Description: "HTTP header value to match"
+    Type: String
+
+  HttpMethod:
+    AllowedValues:
+      - CONNECT
+      - DELETE
+      - GET
+      - HEAD
+      - OPTIONS
+      - POST
+      - PUT
+      - TRACE
+    Default: GET
+    Description: "HTTP method to match"
+    Type: String
+
+  CaseSensitive:
+    AllowedValues:
+      - "true"
+      - "false"
+    Default: "false"
+    Description: "Enable case-sensitive matching"
+    Type: String
+
+Conditions:
+  IsForward: !Not [!Equals [!Ref TargetGroupIdentifier, ""]]
+  IsFixedResponse: !Equals [!Ref TargetGroupIdentifier, ""]
+  IsPathMatch: !Equals [!Ref MatchType, "PATH"]
+  IsHeaderMatch: !Equals [!Ref MatchType, "HEADER"]
+  IsMethodMatch: !Equals [!Ref MatchType, "METHOD"]
+
+  IsPathExact: !Equals [!Ref PathMatchType, "EXACT"]
+  IsHeaderExact: !Equals [!Ref HeaderMatchType, "EXACT"]
+  IsHeaderPrefix: !Equals [!Ref HeaderMatchType, "PREFIX"]
+
+  IsCaseSensitive: !Equals [!Ref CaseSensitive, "true"]
+
+Resources:
+  VpcLaticeRule:
+    Type: AWS::VpcLattice::Rule
+    Properties:
+      Action: 
+        FixedResponse: !If
+          - IsFixedResponse
+          - StatusCode: !Ref StatusCode
+          - !Ref AWS::NoValue
+        Forward: !If
+          - IsForward
+          - TargetGroups:
+              - TargetGroupIdentifier: !Ref TargetGroupIdentifier
+                Weight: !Ref Weight
+          - !Ref AWS::NoValue
+      ListenerIdentifier: !Ref ListenerIdentifier
+      Match:
+        HttpMatch:
+          PathMatch: !If
+            - IsPathMatch
+            - CaseSensitive: !If
+                - IsCaseSensitive
+                - true
+                - false
+              Match: !If
+                - IsPathExact
+                - Exact: !Ref PathValue
+                - Prefix: !Ref PathValue
+            - !Ref AWS::NoValue
+
+          HeaderMatches: !If
+            - IsHeaderMatch
+            - - Name: !Ref HeaderName
+                CaseSensitive: !If
+                  - IsCaseSensitive
+                  - true
+                  - false
+                Match: !If
+                  - IsHeaderExact
+                  - Exact: !Ref HeaderValue
+                  - !If
+                    - IsHeaderPrefix
+                    - Prefix: !Ref HeaderValue
+                    - Contains: !Ref HeaderValue
+            - !Ref AWS::NoValue
+
+          Method: !If
+            - IsMethodMatch
+            - !Ref HttpMethod
+            - !Ref AWS::NoValue
+      Name: !Sub "${Name}-rule"
+      Priority: !Ref Priority
+      ServiceIdentifier: !Ref ServiceIdentifier
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: Name
+          Value: !Sub "${Name}-rule"
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: StackName
+          Value: !Ref AWS::StackName

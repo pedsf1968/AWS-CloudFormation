@@ -132,7 +132,7 @@ Parameters:
     Type: String
     Default: eu-west-3
   PrincipalKeyName:
-    Default: "dso-paris"
+    Default: "ec2-keypair-eu-west-3-default"
     Description: "Instances Key name"
     Type: String
   PeerAccountId:
@@ -144,7 +144,7 @@ Parameters:
     Type: String
     Default: eu-central-1
   PeerKeyName:
-    Default: "dso-francfort"
+    Default: "ec2-keypair-eu-central-1-default"
     Description: "Instances Key name"
     Type: String
   Phase:

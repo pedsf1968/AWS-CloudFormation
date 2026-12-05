@@ -1,0 +1,105 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  This template create VPC Latice Service Access With Custom Domain Name
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: ""
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  AuthType:
+    AllowedValues: ["NONE", "AWS_IAM"]
+    Default: "NONE"
+    Description: "Authentication type for the VPC Lattice service"
+    Type: String
+  CustomDomainName:
+    Default: "application.example.com"
+    Description: "Custom domain name for the VPC Lattice service"
+    Type: String
+  CertificateArn:
+    AllowedPattern: "^(arn(:[a-z0-9]+([.-][a-z0-9]+)*){2}(:([a-z0-9]+([.-][a-z0-9]+)*)?){2}:certificate/[0-9a-z-]+)?$"
+    Default: ""
+    Description: "ARN of the ACM certificate for the custom domain name (required if AuthType is AWS_IAM)"
+    MaxLength: 2048
+    Type: String
+  DomainName:
+    Default: "example.com"
+    Description: "Domain name for the VPC Lattice service"
+    Type: String
+  HostedZoneId:
+    Default: "Z3P5QSUBK4POTI"
+    Description: "Hosted Zone ID for the domain name"
+    Type: String
+  # IdleTimeoutSeconds:
+  #   Default: 300
+  #   Description: "Idle timeout for the VPC Lattice service"
+  #   MaxValue: 600
+  #   MinValue: 60
+  #   Type: Integer
+  Name:
+    AllowedPattern: "^(?!svc-)(?![-])(?!.*[-]$)(?!.*[-]{2})[a-z0-9-]+$"
+    Default: "lsvc"
+    Description: "The name of the service. The name must be unique within the account. The valid characters are a-z, 0-9, and hyphens (-). You can't use a hyphen as the first or last character, or immediately after another hyphen."
+    MaxLength: 40
+    MinLength: 3
+    Type: String
+
+Conditions:
+  HasCertificate: !Not [!Equals [!Ref CertificateArn, "" ]]
+  HasCustomDomain: !Not [!Equals [!Ref CustomDomainName, "" ]]
+
+Resources:
+  VpcLatticeService:
+    Type: AWS::VpcLattice::Service
+    Properties:
+      AuthType: !Ref AuthType
+      CertificateArn: !If [ HasCertificate, !Ref CertificateArn, !Ref AWS::NoValue]
+      CustomDomainName: !If [HasCustomDomain, !Ref CustomDomainName, !Ref AWS::NoValue]
+      Name: !Ref Name
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: Name
+          Value: !Ref Name
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: StackName
+          Value: !Ref AWS::StackName
+
+Outputs:
+  VpcLatticeServiceArn:
+    Value: !GetAtt VpcLatticeService.Arn
+  VpcLatticeServiceDnsName:
+    Value: !GetAtt VpcLatticeService.DnsEntry.DomainName
+  VpcLatticeServiceHostedZoneId:
+    Value: !GetAtt VpcLatticeService.DnsEntry.HostedZoneId
+  VpcLatticeServiceId:
+    Value: !GetAtt VpcLatticeService.Id

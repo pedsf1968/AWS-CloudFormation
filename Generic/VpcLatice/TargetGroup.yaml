@@ -1,0 +1,146 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  This template VPC Latice Target Group
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: ""
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  Path:
+    Default: "/"
+    Description: "Path for the VPC Lattice target group"
+    Type: String
+  Port:
+    Default: 80
+    Description: "Port for the VPC Lattice target group"
+    Type: Number
+  Protocol:
+    AllowedValues: ["HTTP", "HTTPS","TCP"]
+    Default: "HTTP"
+    Description: "Protocol for the VPC Lattice target group"
+    Type: String
+  ProtocolVersion:
+    AllowedValues: ["HTTP1", "HTTP2", "GRPC"]
+    Default: "HTTP1"
+    Description: "Protocol version for the VPC Lattice target group"
+    Type: String
+  TargetId:
+    Description: "Target for the VPC Lattice target group"
+    Type: String
+  TargetPort:
+    Default: 80
+    Description: "Port for the VPC Lattice target group"
+    Type: Number
+  Type:
+    AllowedValues: ['IP','INSTANCE','ALB','LAMBDA']
+    Default: "INSTANCE"
+    Description: "Type for the VPC Lattice target group"
+    Type: String
+  Name:
+    AllowedPattern: "^(?!tg-)(?![-])(?!.*[-]$)(?!.*[-]{2})[a-z0-9-]+$"
+    Default: "vltg"
+    Description: "The name of the target group. The name must be unique within the account. The valid characters are a-z, 0-9, and hyphens (-). You can't use a hyphen as the first or last character, or immediately after another hyphen."
+    MinLength: 3
+    MaxLength: 128
+    Type: String
+  VpcIdentifier:
+    AllowedPattern: "^(vpc-(([0-9a-z]{8})|([0-9a-z]{17})))?$"
+    ConstraintDescription: "Must be empty (LAMBDA) or a valid VPC ID"
+    Default: ""
+    Description: "VPC ID (required unless Type is LAMBDA)"
+    Type: String
+
+Conditions:
+  IsLambdaType: !Equals [!Ref Type, "LAMBDA"]
+  IsAlbType: !Equals [!Ref Type, "ALB"]
+  HasHealthCheck: !And
+    - !Not [!Condition IsLambdaType]
+    - !Not [!Condition IsAlbType]
+
+Resources:
+  VpcLatticeTargetGroup:
+    Type: AWS::VpcLattice::TargetGroup
+    Properties:
+      Name: !Ref Name
+      Type: !Ref Type
+      Config: !If
+        - IsLambdaType
+        - !Ref AWS::NoValue
+        - Port: !Ref Port
+          Protocol: !Ref Protocol
+          ProtocolVersion: !Ref ProtocolVersion
+          VpcIdentifier: !If [ IsAlbType, !Ref  VpcIdentifier, !Ref AWS::NoValue]
+          HealthCheck: !If
+            - HasHealthCheck
+            - Enabled: true
+              Path: !Ref Path
+              Port: !Ref TargetPort
+              Protocol: !Ref Protocol
+              ProtocolVersion: !Ref ProtocolVersion
+              HealthCheckIntervalSeconds: 30
+              HealthCheckTimeoutSeconds: 5
+              HealthyThresholdCount: 2
+              UnhealthyThresholdCount: 2
+            - !Ref AWS::NoValue
+      Targets:
+        - Id: !Ref TargetId
+          Port: !If [IsLambdaType, !Ref AWS::NoValue, !Ref TargetPort]
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: Name
+          Value: !Ref Name
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: StackName
+          Value: !Ref AWS::StackName
+
+  LambdaInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsLambdaType
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref TargetId
+      Principal: vpc-lattice.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:vpc-lattice:${AWS::Region}:${AWS::AccountId}:targetgroup/*"
+
+Outputs:
+  VpcLaticeTargetGroupArn:
+    Description: "VPC Latice Target Group ARN"
+    Value: !GetAtt VpcLatticeTargetGroup.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-VpcLaticeTargetGroupArn"
+  VpcLatticeTargetGroupId:
+    Description: "VPC Latice Target ID"
+    Value: !Ref VpcLatticeTargetGroup
+    Export:
+      Name: !Sub "${AWS::StackName}-VpcLaticeTargetId"  

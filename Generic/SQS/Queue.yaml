@@ -36,8 +36,11 @@ Parameters:
   QueueName:
     Description: SQS queue name
     Type: String
-  QueueMessageRetentionPeriod:
+  MessageRetentionPeriod:
+    Default: 345600
     Description: SQS queue message retention period in second
+    MinValue: 60
+    MaxValue: 1209600
     Type: Number
 
 Conditions:
@@ -49,8 +52,10 @@ Resources:
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
     Properties:
-      MessageRetentionPeriod: !Ref QueueMessageRetentionPeriod
+      MessageRetentionPeriod: !Ref MessageRetentionPeriod
       QueueName: !Sub "${ProjectName}-${EnvironmentName}-${QueueName}"
+      SqsManagedSseEnabled: true
+      VisibilityTimeout: 30
 
   QueueToS3:
     Type: AWS::CloudFormation::CustomResource
@@ -64,7 +69,7 @@ Resources:
       BucketKey: !Ref BucketKey
       BucketObject: !Ref BucketObject
       Region: !Ref AWS::Region
-      ResourceType: "Queu"
+      ResourceType: "Queue"
       Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:SQS:Queue:${QueueName}"
       Value: !Sub "https://sqs.eu-west-3.amazonaws.com/612187453729/${ProjectName}-${EnvironmentName}-${QueueName}"
 

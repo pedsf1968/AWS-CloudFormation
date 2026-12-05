@@ -52,6 +52,7 @@ Parameters:
     Description: ID of the target resource (gateway, instance, etc.)
   TargetType:
     AllowedValues:
+      - "CoreNetwork"
       - "EgressOnlyInternetGateway"
       - "Instance"
       - "InternetGateway"
@@ -89,6 +90,7 @@ Conditions:
   HasDestinationPrefixList: !Not [!Equals [!Ref DestinationPrefixListId, ""]]
   
   # Target type conditions (simplified)
+  IsCoreNetwork: !Equals [!Ref TargetType, "CoreNetwork"]
   IsEgressOnlyIGW: !Equals [!Ref TargetType, "EgressOnlyInternetGateway"]
   IsInstance: !Equals [!Ref TargetType, "Instance"]
   IsGateway: !Or
@@ -102,6 +104,7 @@ Conditions:
   IsVpcPeering: !Equals [!Ref TargetType, "VpcPeeringConnection"]
   IsVpnGateway: !Equals [!Ref TargetType, "VirtualPrivateGateway"]
   
+  
   # S3 and utility conditions
   SaveInS3File: !Equals [ !Ref SaveInS3File, "true"]
   HasRouteTableName: !Not [!Equals [!Ref RouteTableName, ""]]
@@ -114,6 +117,7 @@ Resources:
       DestinationCidrBlock: !If [HasDestinationCidr, !Ref DestinationCidrBlock, !Ref "AWS::NoValue"]
       DestinationIpv6CidrBlock: !If [HasDestinationIpv6Cidr, !Ref DestinationIpv6CidrBlock, !Ref "AWS::NoValue"]
       DestinationPrefixListId: !If [HasDestinationPrefixList, !Ref DestinationPrefixListId, !Ref "AWS::NoValue"]
+      CoreNetworkArn: !If [IsCoreNetwork, !Ref TargetId, !Ref "AWS::NoValue"]
       EgressOnlyInternetGatewayId: !If [IsEgressOnlyIGW, !Ref TargetId, !Ref "AWS::NoValue"]
       GatewayId: !If [IsGateway, !Ref TargetId, !Ref "AWS::NoValue"]
       InstanceId: !If [IsInstance, !Ref TargetId, !Ref "AWS::NoValue"]

@@ -1,0 +1,301 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  This template for creating lambda used by CloudFormation other's stacks
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation buket URL
+    Type: String
+  BucketKey:
+    Default: "159_VpcLaticeServiceAccessWithCustomDomainName"
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  BucketRegion:
+    AllowedValues: ["eu-west-3", "eu-central-1"]
+    Default: "eu-west-3"
+    Description: "Region where is the Bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  ApplicationLogLevel:
+    AllowedValues: [ TRACE, DEBUG, INFO, WARN, ERROR, FATAL ]
+    Default: ERROR
+    Description: |
+      Set this property to filter the application logs for your function that Lambda sends to CloudWatch. 
+      Lambda only sends application logs at the selected level of detail and lower, 
+      where TRACE is the highest level and FATAL is the lowest.
+    Type: String
+  LogFormat:
+    AllowedValues: [Text, JSON]
+    Default: JSON
+    Description: |
+      The format in which Lambda sends your function's application and system logs to CloudWatch.
+      Select between plain text and structured JSON.
+    Type: String
+  LogGroupClass:
+    AllowedValues: [STANDARD, INFREQUENT_ACCESS]
+    Default: STANDARD
+    Description: Specifies the log group class for this log group.
+    Type: String
+  RetentionInDays:
+    AllowedValues:
+      [1,3,5,7,14,30,60,90,120,150,180,365,400,545,731,1096,1827,2192,2557,2922,3288,3653]
+    Default: 1
+    Description: |
+      The number of days to retain the log events in the specified log group.
+      Possible values are: 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, and 3653.
+    Type: String
+  Runtime:
+    Type: String
+    Default: "python3.12"
+    AllowedValues: ["python3.10", "python3.11", "python3.12"]
+    Description: "Python runtime version"
+  SystemLogLevel:
+    AllowedValues: [DEBUG, INFO, WARN]
+    Default: WARN
+    Description: |
+      Set this property to filter the system logs for your function that Lambda sends to CloudWatch.
+      Lambda only sends system logs at the selected level of detail and lower,
+      where DEBUG is the highest level and WARN is the lowest.
+    Type: String
+
+Conditions:
+  CreateRole: !Equals [!Ref "AWS::Region", "eu-west-3" ]
+
+Resources:
+  IAMResourceToS3Stack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        CreateRole: !If
+          - CreateRole
+          - "true"
+          - "false"
+        ProjectName: !Ref ProjectName
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationLogLevel: !Ref ApplicationLogLevel
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/IAMResourceToS3.yaml"
+      TimeoutInMinutes: 5
+
+  GetParametersFromS3Stack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - IAMResourceToS3Stack
+    UpdateReplacePolicy: Delete
+    Properties:
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        CreateRole: !If
+          - CreateRole
+          - "true"
+          - "false"
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationLogLevel: !Ref ApplicationLogLevel
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/GetParametersFromS3.yaml"
+      TimeoutInMinutes: 5
+
+  Ec2ResourceToS3Stack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - IAMResourceToS3Stack
+    UpdateReplacePolicy: Delete
+    Properties:
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        CreateRole: !If
+          - CreateRole
+          - "true"
+          - "false"
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationLogLevel: !Ref ApplicationLogLevel
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/Ec2ResourceToS3.yaml"
+      TimeoutInMinutes: 5
+
+  UpdateParametersFromS3Stack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - IAMResourceToS3Stack
+    UpdateReplacePolicy: Delete
+    Properties:
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        CreateRole: !If
+          - CreateRole
+          - "true"
+          - "false"
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationLogLevel: !Ref ApplicationLogLevel
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/UpdateParametersFromS3.yaml"
+      TimeoutInMinutes: 5
+
+  Route53ResourceToS3Stack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - IAMResourceToS3Stack
+    UpdateReplacePolicy: Delete
+    Properties:
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        CreateRole: !If
+          - CreateRole
+          - "true"
+          - "false"
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationLogLevel: !Ref ApplicationLogLevel
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/Route53ResourceToS3.yaml"
+      TimeoutInMinutes: 5
+
+  ReturnJsonTestStack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    DependsOn:
+      - IAMResourceToS3Stack
+    UpdateReplacePolicy: Delete
+    Properties:
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        CreateRole: !If
+          - CreateRole
+          - "true"
+          - "false"
+        SaveInS3File: !Ref SaveInS3File
+        ApplicationLogLevel: !Ref ApplicationLogLevel
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/ReturnJsonTest.yaml"
+      TimeoutInMinutes: 5
+
+  LambdaFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt ReturnJsonTestStack.Outputs.LambdaFunctionArn
+      Principal: elasticloadbalancing.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/ReturnJsonTest-tg/*"
+
+  LambdaFunctionTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    DeletionPolicy: Delete
+    DependsOn: LambdaFunctionInvokePermission
+    Properties:
+      Name: "ReturnJsonTest-tg"
+      HealthCheckEnabled: false
+      TargetType: lambda
+      Targets:
+        - Id: !GetAtt ReturnJsonTestStack.Outputs.LambdaFunctionArn
+
+Outputs:
+  IAMResourceToS3LambdaFunctionArn:
+    Description: "IAMResourceToS3 Lambda Arn"
+    Value: !GetAtt IAMResourceToS3Stack.Outputs.LambdaFunctionArn
+  IAMResourceToS3RoleArn:
+    Description: "IAMResourceToS3 Lambda Role Arn"
+    Value: !If
+          - CreateRole
+          - !GetAtt IAMResourceToS3Stack.Outputs.RoleArn
+          - ""
+  IAMResourceToS3LogGroupId:
+    Description: IAMResourceToS3 Lambda Log Group Id
+    Value: !GetAtt IAMResourceToS3Stack.Outputs.LogGroupId
+
+  Ec2ResourceToS3LambdaFunctionArn:
+    Description: "Ec2ResourceToS3 Lambda Arn"
+    Value: !GetAtt Ec2ResourceToS3Stack.Outputs.LambdaFunctionArn
+  Ec2ResourceToS3RoleArn:
+    Description: "Ec2ResourceToS3 Lambda Role Arn"
+    Value: !If
+          - CreateRole
+          - !GetAtt Ec2ResourceToS3Stack.Outputs.RoleArn
+          - ""
+  Ec2ResourceToS3LogGroupId:
+    Description: Ec2ResourceToS3 Lambda Log Group Id
+    Value: !GetAtt Ec2ResourceToS3Stack.Outputs.LogGroupId
+
+  GetParametersFromS3LambdaFunctionArn:
+    Description: "GetParametersFromS3 Lambda Arn"
+    Value: !GetAtt GetParametersFromS3Stack.Outputs.LambdaFunctionArn
+  GetParametersFromS3RoleArn:
+    Description: "GetParametersFromS3 Lambda Role Arn"
+    Value: !If
+          - CreateRole
+          - !GetAtt GetParametersFromS3Stack.Outputs.RoleArn
+          - ""
+  GetParametersFromS3LogGroupId:
+    Description: GetParametersFromS3 Lambda Log Group Id
+    Value: !GetAtt GetParametersFromS3Stack.Outputs.LogGroupId
+
+  UpdateParametersFromS3LambdaFunctionArn:
+    Description: "ARN of UpdateParametersFromS3 Lambda"
+    Value: !GetAtt UpdateParametersFromS3Stack.Outputs.LambdaFunctionArn
+  UpdateParametersFromS3RoleArn:
+    Description: "UpdateParametersFromS3 Lambda Role Arn"
+    Value: !If
+          - CreateRole
+          - !GetAtt UpdateParametersFromS3Stack.Outputs.RoleArn
+          - ""
+  UpdateParametersFromS3LogGroupId:
+    Description: UpdateParametersFromS3 Lambda Log Group Id
+    Value: !GetAtt UpdateParametersFromS3Stack.Outputs.LogGroupId
+
+
+  ReturnJsonTestLambdaFunctionArn:
+    Description: "ARN of ReturnJsonTest Lambda"
+    Value: !GetAtt ReturnJsonTestStack.Outputs.LambdaFunctionArn
+  ReturnJsonTestRoleArn:
+    Description: "ReturnJsonTest Lambda Role Arn"
+    Value: !If
+          - CreateRole
+          - !GetAtt ReturnJsonTestStack.Outputs.RoleArn
+          - ""
+  ReturnJsonTestLogGroupId:
+    Description: ReturnJsonTest Lambda Log Group Id
+    Value: !GetAtt ReturnJsonTestStack.Outputs.LogGroupId

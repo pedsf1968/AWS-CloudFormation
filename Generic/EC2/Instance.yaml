@@ -89,7 +89,7 @@ Parameters:
       see Change the instance type in the Amazon EC2 User Guide.
     Type: String
   KeyName: # Required: No
-    Default: "dso-paris"
+    Default: "ec2-keypair-eu-west-3-default"
     Description: >-
       The name of the key pair. You can create a key pair using CreateKeyPair
       or ImportKeyPair.
@@ -184,51 +184,53 @@ Resources:
           Value: !Ref ProjectName
         - Key: StackName
           Value: !Ref AWS::StackName
-      UserData: !If
-        - hasNoUserData
-        - !Base64
-          Fn::Sub: |
-            #!/bin/bash
+      UserData:
+        Fn::If:
+          - hasNoUserData
+          - Fn::Base64:
+              Fn::Sub: |
+                #!/bin/bash
+                set -euxo pipefail
 
-            # Log all output to a file for debugging
-            exec > >(tee /var/log/user-data.log|logger -t user-data -s 2>/dev/console) 2>&1
-            echo "Starting user data script execution..."
+                exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
+                echo "Starting user data script execution..."
 
-            if grep -q "amzn" /etc/os-release; then
-              yum update -y
-              amazon-linux-extras install -y aws-ssm-agent
-            elif grep -q "Ubuntu" /etc/os-release; then
-              apt update -y
-              apt install -y aws-ssm-agent
-            elif grep -q "CentOS" /etc/os-release || grep -q "Red Hat" /etc/os-release; then
-              yum update -y
-              yum install -y amazon-ssm-agent
-            fi
+                if grep -q "amzn" /etc/os-release; then
+                  yum update -y
+                  amazon-linux-extras install -y aws-ssm-agent
+                elif grep -q "Ubuntu" /etc/os-release; then
+                  apt update -y
+                  apt install -y aws-ssm-agent
+                elif grep -q "CentOS" /etc/os-release || grep -q "Red Hat" /etc/os-release; then
+                  yum update -y
+                  yum install -y amazon-ssm-agent
+                fi
 
-            # Set hostname
-            echo "Setting hostname to ${InstanceName}"
-            hostnamectl set-hostname "${InstanceName}"
-            
-            # Restart SSH service
-            systemctl restart sshd
-            
-            # Enable and start SSM agent
-            echo "Configuring SSM agent..."
-            systemctl enable amazon-ssm-agent
-            systemctl restart amazon-ssm-agent
-            
-            # Wait a bit and check SSM agent status
-            sleep 10
-            systemctl status amazon-ssm-agent
-            
-            # Test connectivity to SSM endpoints
-            echo "Testing connectivity to SSM endpoints..."
-            curl -I https://ssm.${AWS::Region}.amazonaws.com/ || echo "SSM endpoint unreachable"
-            curl -I https://ec2messages.${AWS::Region}.amazonaws.com/ || echo "EC2 Messages endpoint unreachable"
-            curl -I https://ssmmessages.${AWS::Region}.amazonaws.com/ || echo "SSM Messages endpoint unreachable"
-            
-            echo "User data script completed successfully!"
-        - !Ref UserData
+                # Set hostname
+                echo "Setting hostname to ${InstanceName}"
+                hostnamectl set-hostname "${InstanceName}"
+                
+                # Restart SSH service
+                systemctl restart sshd
+                
+                # Enable and start SSM agent
+                echo "Configuring SSM agent..."
+                systemctl enable amazon-ssm-agent
+                systemctl restart amazon-ssm-agent
+                
+                # Wait a bit and check SSM agent status
+                sleep 10
+                systemctl status amazon-ssm-agent
+                
+                # Test connectivity to SSM endpoints
+                echo "Testing connectivity to SSM endpoints..."
+                curl -I https://ssm.${AWS::Region}.amazonaws.com/ || echo "SSM endpoint unreachable"
+                curl -I https://ec2messages.${AWS::Region}.amazonaws.com/ || echo "EC2 Messages endpoint unreachable"
+                curl -I https://ssmmessages.${AWS::Region}.amazonaws.com/ || echo "SSM Messages endpoint unreachable"
+                
+                echo "User data script completed successfully!"
+          - Fn::Base64:
+              Ref: UserData
 
   EIP:
     Type: AWS::EC2::EIP

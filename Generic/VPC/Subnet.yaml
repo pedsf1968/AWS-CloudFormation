@@ -118,6 +118,42 @@ Resources:
         - Key: StackName
           Value: !Ref AWS::StackName
 
+  SubnetIdToSSMParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::Region}/${ProjectName}/${EnvironmentName}/EC2/Subnet/${SubnetName}/SubnetId"
+      Type: String
+      Value: !If 
+        - EnableIpv6
+        - !Ref SubnetWithIpv6
+        - !Ref SubnetWithOnlyIpv4
+      Description: Id of the Subnet
+      Tier: Standard
+      Tags:
+        EnvironmentNameVPC: !Ref EnvironmentName
+        Name: !Sub "${ProjectName}-${EnvironmentName}-${SubnetName}"
+        ManagedBy: "CloudFormation"
+        ProjectName: !Ref ProjectName
+
+  SubnetArnToSSMParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::Region}/${ProjectName}/${EnvironmentName}/EC2/Subnet/${SubnetName}/SubnetArn"
+      Type: String
+      Value: !Sub
+        - "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${SubnetId}"
+        - SubnetId: !If
+            - EnableIpv6
+            - !Ref SubnetWithIpv6
+            - !Ref SubnetWithOnlyIpv4
+      Description: ARN of the Subnet
+      Tier: Standard
+      Tags:
+        EnvironmentNameVPC: !Ref EnvironmentName
+        Name: !Sub "${ProjectName}-${EnvironmentName}-${SubnetName}"
+        ManagedBy: "CloudFormation"
+        ProjectName: !Ref ProjectName
+
   SubnetToS3:
     Type: AWS::CloudFormation::CustomResource
     Condition: SaveInS3File
@@ -146,6 +182,17 @@ Outputs:
       - !Ref SubnetWithOnlyIpv4
     Export:
       Name: !Sub "${ProjectName}-${EnvironmentName}-${SubnetName}-Id"
+
+  SubnetArn:
+    Description: ARN of the Subnet.
+    Value:  !Sub
+      - "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${SubnetId}"
+      - SubnetId: !If
+          - EnableIpv6
+          - !Ref SubnetWithIpv6
+          - !Ref SubnetWithOnlyIpv4
+    Export:
+      Name: !Sub "${ProjectName}-${EnvironmentName}-${SubnetName}-Arn"
 
   SubnetCidrBlock:
     Description: The IPv4 CIDR blocks that are associated with the subnet.

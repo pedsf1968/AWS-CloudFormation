@@ -85,7 +85,7 @@ Parameters:
   Runtime:
     Type: String
     Default: "python3.12"
-    AllowedValues: ["python3.8", "python3.9", "python3.10", "python3.11", "python3.12"]
+    AllowedValues: ["python3.10", "python3.11", "python3.12"]
     Description: "Python runtime version"
   SystemLogLevel:
     AllowedValues: [DEBUG, INFO, WARN]
@@ -125,6 +125,9 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
+              - Action: s3:ListBucket
+                Effect: Allow
+                Resource: !Sub "arn:aws:s3:::${Bucket}"
               - Action:
                   - s3:DeleteObject
                   - s3:GetObject
@@ -191,7 +194,7 @@ Resources:
           logger = logging.getLogger(__name__)
 
           # Load configuration from environment variables
-          s3_client = boto3.client('s3')
+          s3_client = boto3.client('s3', region_name="eu-west-3")
 
           def get_node(my_dict: Dict[str, Any], paths: list) -> Dict[str, Any]:
             """Navigate through the dictionary using the given paths."""
@@ -202,25 +205,19 @@ Resources:
           def fetch_resource_data(region: str, resource_type: str, resource_id: str) -> Dict[str, Any]:
             logger.info(f"Fetch Network Manager resource {resource_type} with ID: {resource_id}.")
             nm_client = boto3.client("networkmanager", region_name=region)
-
-            """Fetch Network Manager resource data from with retry logic."""
             try:
-              match (resource_type):
+              match resource_type:
                 case "CoreNetwork":
-                  response = nm_client.get_core_network(CoreNetworkId=resource_id)
-                  return response['CoreNetwork']
+                  return nm_client.get_core_network(CoreNetworkId=resource_id)['CoreNetwork']
                 case "GlobalNetwork":
-                  response = nm_client.describe_global_networks(GlobalNetworkIds=[resource_id])
-                  return response['GlobalNetworks'][0]
+                  return nm_client.describe_global_networks(GlobalNetworkIds=[resource_id])['GlobalNetworks'][0]
                 case "VpcAttachment":
-                  response = nm_client.get_vpc_attachment(AttachmentId=resource_id)
-                  return response['VpcAttachment']
+                  return nm_client.get_vpc_attachment(AttachmentId=resource_id)['VpcAttachment']
                 case _:
-                  logger.warning(f"Unsupported resource type: {resource_type}")
-                  return {}
+                  raise ValueError(f"Unsupported resource type: {resource_type}")
             except ClientError as err:
-              logger.warning(f"Wrong resource ID: {resource_id}")
-              return {}
+              logger.error(f"Cannot describe {resource_type} {resource_id}: {err}")
+              raise
 
           def json_serial(obj: Any) -> str:
             """Helper function to serialize datetime objects."""
@@ -306,7 +303,7 @@ Resources:
       - !GetAtt LambdaFunctionRole.Arn
       - !Join [ ":", [ "arn:aws:iam:", !Ref "AWS::AccountId", !Sub "role/${FunctionName}Role" ] ]
       Runtime: !Ref Runtime
-      Timeout: 30
+      Timeout: 50
     UpdateReplacePolicy: Delete
 
   LambdaFunctionRoleToS3:
@@ -322,7 +319,7 @@ Resources:
       BucketObject: !Ref BucketObject
       Region: !Ref AWS::Region
       ResourceType: "Role"
-      Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:IAM:Role:${FunctionName}"
+      Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:IAM:Role:${FunctionName}Role"
       Value: !Ref LambdaFunctionRole
 
 Outputs:

@@ -66,6 +66,20 @@ Resources:
       InternetGatewayId: !Ref InternetGateway
       VpcId: !Ref VpcId
 
+  InternetGatewayIdToSSMParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::Region}/${ProjectName}/${EnvironmentName}/EC2/InternetGateway/${Name}/InternetGatewayId"
+      Type: String
+      Value: !Ref InternetGateway
+      Description: Id of the Internet Gateway
+      Tier: Standard
+      Tags:
+        EnvironmentNameVPC: !Ref EnvironmentName
+        Name: !Sub "${ProjectName}-${EnvironmentName}-${Name}"
+        ManagedBy: "CloudFormation"
+        ProjectName: !Ref ProjectName
+
   InternetGatewayToS3:
     Type: AWS::CloudFormation::CustomResource
     Condition: SaveInS3File

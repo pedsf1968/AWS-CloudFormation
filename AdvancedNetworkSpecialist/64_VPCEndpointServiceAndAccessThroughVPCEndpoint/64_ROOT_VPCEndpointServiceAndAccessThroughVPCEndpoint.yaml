@@ -131,7 +131,7 @@ Parameters:
   InstanceKeyName:
     Description: "Instance Key name"
     Type: String
-    Default: "dso-paris"
+    Default: "ec2-keypair-eu-west-3-default"
   WebServerInstanceImageId:
     Default: ""
     Description: "Web Server AMI"

@@ -83,6 +83,26 @@ Resources:
         InstanceTenancy: default
         VpcName: !Select [0, !Ref VpcNames]
 
+  Vpc0Subnet0Stack:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VPC/Subnet.yaml"
+      TimeoutInMinutes: 5
+      Parameters:
+        Bucket: !Ref Bucket
+        BucketKey: !Ref BucketKey
+        BucketObject: !Ref BucketObject
+        EnvironmentName: !Ref EnvironmentName
+        ProjectName: !Ref ProjectName
+        AvailabilityZone: !Select [ 0, !GetAZs ]
+        CidrBlock: !Select [0, !Ref SubnetCidrBlocks]
+        MapPublicIpOnLaunch: !Select [0, !Ref MapPublicIpOnLaunch]
+        SaveInS3File: !Ref SaveInS3File
+        SubnetName: !Select [0, !Ref SubnetNames]
+        VpcId: !GetAtt Vpc0Stack.Outputs.VpcId
+
   Vpc1Stack:
     Type: AWS::CloudFormation::Stack
     Condition: TwoVpcs
@@ -103,26 +123,6 @@ Resources:
         EnableDnsHostnames: "false"
         InstanceTenancy: default
         VpcName: !Select [1, !Ref VpcNames]
-
-  Vpc0Subnet0Stack:
-    Type: AWS::CloudFormation::Stack
-    DeletionPolicy: Delete
-    UpdateReplacePolicy: Delete
-    Properties:
-      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VPC/Subnet.yaml"
-      TimeoutInMinutes: 5
-      Parameters:
-        Bucket: !Ref Bucket
-        BucketKey: !Ref BucketKey
-        BucketObject: !Ref BucketObject
-        EnvironmentName: !Ref EnvironmentName
-        ProjectName: !Ref ProjectName
-        AvailabilityZone: !Select [ 0, !GetAZs ]
-        CidrBlock: !Select [0, !Ref SubnetCidrBlocks]
-        MapPublicIpOnLaunch: !Select [0, !Ref MapPublicIpOnLaunch]
-        SaveInS3File: !Ref SaveInS3File
-        SubnetName: !Select [0, !Ref SubnetNames]
-        VpcId: !GetAtt Vpc0Stack.Outputs.VpcId
 
   Vpc1Subnet0Stack:
     Type: AWS::CloudFormation::Stack
