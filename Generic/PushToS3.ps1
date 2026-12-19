@@ -17,10 +17,13 @@ $resources = @(
     "ElasticLoadBalancingV2"
     "IAM"
     "Lambda"
+    "NetworkManager"
     "Route53"
+    "S3"
     "SQS"
     "SSM"
     "VPC"
+    "VpcLatice"
 )
 
 Write-Host "Push files modified the last $days days and $minutes minutes"

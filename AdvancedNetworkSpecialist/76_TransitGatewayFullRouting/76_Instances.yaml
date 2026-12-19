@@ -11,7 +11,7 @@ Parameters:
   BucketKey:
     Description: Key to find object in the bucket
     Type: String
-    Default: "76_TransitGatewayRestrictedRouting"
+    Default: "76_TransitGatewayFullRouting"
   BucketObject:
     Description: "File to store data in the bucket"
     Type: String
@@ -25,11 +25,8 @@ Parameters:
     Description: "Environment name that prefix all resources"
     Type: String
     Default: "dev"
-    AllowedValues:
-      - "dev"
-      - "test"
-      - "prod"
-    ConstraintDescription: Must specify dev, test or prod
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
   ProjectName:
     Description: "Project name that prefix all resources"
     Type: String
@@ -124,7 +121,7 @@ Resources:
         InstanceName: !Sub "${ApplicationInstanceName}-A"
         InstanceType: !Ref ApplicationInstanceType
         KeyName: !Ref KeyName
-        SecurityGroup: !Select [ 0, !Split [ ",", !Ref ApplicationInstanceSecurityGroups ] ]
+        SecurityGroupIds: !Select [ 0, !Split [ ",", !Ref ApplicationInstanceSecurityGroups ] ]
         SubnetId: !Select [ 0, !Split [ ",", !Ref ApplicationInstanceSubnetIds ] ]
 
   ApplicationBInstance:
@@ -146,7 +143,7 @@ Resources:
         InstanceName: !Sub "${ApplicationInstanceName}-B"
         InstanceType: !Ref ApplicationInstanceType
         KeyName: !Ref KeyName
-        SecurityGroup: !Select [ 1, !Split [ ",", !Ref ApplicationInstanceSecurityGroups ] ]
+        SecurityGroupIds: !Select [ 1, !Split [ ",", !Ref ApplicationInstanceSecurityGroups ] ]
         SubnetId: !Select [ 1, !Split [ ",", !Ref ApplicationInstanceSubnetIds ] ]
 
   ApplicationCInstance:
@@ -168,7 +165,7 @@ Resources:
         InstanceName: !Sub "${ApplicationInstanceName}-C"
         InstanceType: !Ref ApplicationInstanceType
         KeyName: !Ref KeyName
-        SecurityGroup: !Select [2, !Split [",", !Ref ApplicationInstanceSecurityGroups]]
+        SecurityGroupIds: !Select [2, !Split [",", !Ref ApplicationInstanceSecurityGroups]]
         SubnetId: !Select [2, !Split [",", !Ref ApplicationInstanceSubnetIds]]
 
 Outputs:

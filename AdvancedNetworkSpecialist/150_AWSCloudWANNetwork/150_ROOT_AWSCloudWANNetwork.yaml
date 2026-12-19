@@ -51,7 +51,7 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: "150_AWSCloudWANNetwork"
@@ -68,7 +68,7 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String
@@ -191,6 +191,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -216,6 +217,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -248,6 +250,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -275,6 +278,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -304,6 +308,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -336,6 +341,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -369,6 +375,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File

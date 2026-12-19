@@ -6,7 +6,7 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: "33_VPCDNSWithRoute53PrivateHostedZone"
@@ -23,7 +23,7 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String    
@@ -128,7 +128,7 @@ Resources:
         HostedZoneId: !GetAtt HostedZoneStack.Outputs.HostedZoneId
         Name: !Sub "${BastionInstanceDnsPrefix}.${DomainName}"
         Type: "A"
-        TTL : "300"
+        TTL: "300"
         ResourceRecords: !Ref BastionInstancePrivateIP
 
   ApplicationRecordSetStack:
@@ -148,7 +148,7 @@ Resources:
         HostedZoneId: !GetAtt HostedZoneStack.Outputs.HostedZoneId
         Name: !Sub "${ApplicationInstanceDnsPrefix}.${DomainName}"
         Type: "A"
-        TTL : "300"
+        TTL: "300"
         ResourceRecords: !Ref ApplicationInstancePrivateIP
 
   DatabaseRecordSetStack:
@@ -168,7 +168,7 @@ Resources:
         HostedZoneId: !GetAtt HostedZoneStack.Outputs.HostedZoneId
         Name: !Sub "${DatabaseInstanceDnsPrefix}.${DomainName}"
         Type: "A"
-        TTL : "300"
+        TTL: "300"
         ResourceRecords: !Ref DatabaseInstancePrivateIP
 
 Outputs:

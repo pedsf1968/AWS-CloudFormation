@@ -14,7 +14,7 @@ Parameters:
     Type: String
   BucketKey:
     AllowedPattern: "^[a-zA-Z0-9_.-]+$"
-    Default: "110_AWSClientVpn"
+    Default: ""
     Description: Key to find object in the bucket
     Type: String
   BucketObject:
@@ -30,8 +30,8 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedPattern: "^[a-zA-Z0-9_.-]+$"
-    AllowedValues: ["dev", "test", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefixes all resources"
     Type: String

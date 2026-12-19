@@ -6,7 +6,7 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: "25_EgressOnlyInternetGatewayForIpV6"
@@ -23,7 +23,7 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String    
@@ -65,6 +65,7 @@ Parameters:
     Type: String
 
 Conditions:
+  EnableIpv6: !Equals [ !Ref EnableIpv6, "true"]
   SaveInS3File: !Equals [ !Ref SaveInS3File, "true"]
 
 Resources:
@@ -117,7 +118,7 @@ Resources:
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
     Properties:
-      TemplateURL: !Sub "https://${Bucket}.s3.eu-west-3.amazonaws.com/Generic/VPC/Subnet.yaml"
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/VPC/Subnet.yaml"
       TimeoutInMinutes: 5
       Parameters:
         Bucket: !Ref Bucket
@@ -156,6 +157,7 @@ Outputs:
     Description: The primary IPv4 CIDR block for the VPC. 
     Value: !GetAtt VpcStack.Outputs.VpcCidrBlock
   VpcIpv6CidrBlock:
+    Condition: EnableIpv6
     Description: The IPv6 CIDR blocks for the VPC.
     Value: !GetAtt VpcStack.Outputs.VpcIpv6CidrBlock
 
@@ -166,6 +168,7 @@ Outputs:
     Description: The IPv4 CIDR blocks that are associated with the subnet.
     Value: !GetAtt PrivateSubnetStack.Outputs.SubnetCidrBlock
   SubnetIpV6CidrBlock:
+    Condition: EnableIpv6
     Description: The IPv6 CIDR blocks that are associated with the subnet.
     Value: !GetAtt PrivateSubnetStack.Outputs.SubnetIpV6CidrBlock
 
@@ -176,5 +179,6 @@ Outputs:
     Description: The IPv4 CIDR blocks that are associated with the subnet.
     Value: !GetAtt PublicSubnetStack.Outputs.SubnetCidrBlock
   PublicSubnetIpV6CidrBlock:
+    Condition: EnableIpv6
     Description: The IPv6 CIDR blocks that are associated with the subnet.
     Value: !GetAtt PublicSubnetStack.Outputs.SubnetIpV6CidrBlock

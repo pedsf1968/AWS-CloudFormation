@@ -10,22 +10,17 @@ param (
     $days = 1
 )
 
-$resources = @(
-    "51_VPCPrivateConnectivityVPCPeering"
-    "54_VPCGatewayEndpointForS3"
-    "58_VPCInterfaceEndPointForSQS"
-    "62_VPCPrivateLink"
-    "71_TransitGatewayFullRouting"
-    "72_TransitGatewayRestrictedRouting"
-    "90_SiteToSiteVpn"
-)
+# All project folders (numbered folders such as "19_NatGateway")
+$resources = Get-ChildItem -Path $PSScriptRoot -Directory |
+    Where-Object { $_.Name -match '^\d+_' } |
+    Select-Object -ExpandProperty Name
 
 foreach ($resource in $resources) {
-    $files = $(Get-ChildItem -Path $resource\*.yaml |where {$_.lastwritetime -gt (get-date).adddays(-$days)} | Select-Object Name)
+    $files = $(Get-ChildItem -Path (Join-Path $PSScriptRoot $resource) -Filter *.yaml |where {$_.lastwritetime -gt (get-date).adddays(-$days)} | Select-Object Name)
 
     foreach ($f in $files) {
         $fileName =  $f.Name
-        aws s3 cp $resource/$fileName s3://$bucket/$resource/$fileName
+        aws s3 cp (Join-Path $PSScriptRoot "$resource/$fileName") s3://$bucket/$resource/$fileName
     }
 }
 
