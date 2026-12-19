@@ -9,7 +9,7 @@ Parameters:
     Type: String
 
   BucketKey:
-    Default: "150_AWSCloudWANNetwork"
+    Default: ""
     Description: Key to find object in the bucket
     Type: String
 
@@ -19,12 +19,8 @@ Parameters:
     Type: String
 
   EnvironmentName:
-    AllowedValues:
-      - dev
-      - test
-      - staging
-      - prod
-    ConstraintDescription: Must specify dev, test, staging or prod
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: dev
     Description: Environment name that prefixes all resources
     Type: String

@@ -17,10 +17,10 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
-    Default: "Datas"
+    Default: ""
     Description: Key to find object in the bucket
     Type: String
   BucketObject:
@@ -29,7 +29,7 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String    
@@ -117,6 +117,9 @@ Resources:
         PolicyDocument:
           Version: '2012-10-17'
           Statement:
+          - Action: s3:ListBucket
+            Effect: Allow
+            Resource: !Sub "arn:aws:s3:::${Bucket}"
           - Effect: Allow
             Action:
             - s3:GetObject
@@ -166,60 +169,113 @@ Resources:
           import boto3
           import cfnresponse
           import json
+          import logging
+          import random
+          import time
+          from botocore.exceptions import ClientError
+          from datetime import datetime
+          from typing import Any, Dict, Optional, Tuple
+
+          logging.basicConfig(level=logging.INFO)
+          logger = logging.getLogger(__name__)
+
           s3_client = boto3.client('s3')
-          ec2_client = boto3.client('ec2')
 
-          def get_node(my_dict, paths) -> dict:
-              for key in paths:
-                  my_dict = my_dict.setdefault(key, {})
-              return my_dict
+          # Error codes returned by S3 when a conditional write loses the race
+          RETRYABLE_S3_CODES = ("PreconditionFailed", "ConditionalRequestConflict", "412", "409")
 
-          def lambda_handler(event, context):
-            bucket =  event["ResourceProperties"]["Bucket"]
-            bucket_key = event["ResourceProperties"]["BucketKey"]
-            bucket_object = event["ResourceProperties"]["BucketObject"]
-            parameter_key = event["ResourceProperties"]["Key"]
-            transit_gateway_id = event["ResourceProperties"]["Value"]
-            key = bucket_key + "/" + bucket_object
-            data = {}
-            response_data = {}
+          def get_node(my_dict: Dict[str, Any], paths: list) -> Dict[str, Any]:
+            """Navigate through the dictionary using the given paths."""
+            for key in paths:
+              my_dict = my_dict.setdefault(key, {})
+            return my_dict
 
+          def fetch_resource_data(region: Optional[str], resource_id: str) -> Dict[str, Any]:
+            """Fetch Transit Gateway data from EC2."""
+            logger.info(f"Fetch Transit Gateway with ID: {resource_id}.")
+            ec2_client = boto3.client('ec2', region_name=region) if region else boto3.client('ec2')
             try:
-              # Get Customer Gateway parameters
-              transit_gateway_data = ec2_client.describe_transit_gateways(TransitGatewayIds=[ transit_gateway_id ])
-            except Exception as err:
-              print("WARNING: Wrong Customer GatewayID: ", transit_gateway_id)
-              response_data["Data"] = str(err)
-              cfnresponse.send(event, context, cfnresponse.FAILED, response_data, "CustomResourcePhysicalID")
+              return ec2_client.describe_transit_gateways(TransitGatewayIds=[resource_id])['TransitGateways'][0]
+            except ClientError as err:
+              logger.error(f"Wrong Transit Gateway ID: {resource_id}. Error: {err}")
+              raise
 
+          def json_serial(obj: Any) -> str:
+            """Helper function to serialize datetime objects."""
+            if isinstance(obj, datetime):
+              return obj.isoformat()
+            raise TypeError(f"Type {type(obj)} not serializable")
+
+          def read_s3_object(bucket: str, key: str) -> Tuple[Dict[str, Any], Optional[str]]:
+            """Return (data, etag). ({}, None) only when the object does not exist yet.
+            Any other error is raised: never overwrite the file from an empty dict after a failed read."""
             try:
-              # Read data file from s3
-              s3_response = s3_client.get_object(
-                  Bucket=bucket,
-                  Key=key
-              )
-              json_data = s3_response["Body"].read().decode('utf-8')
-              data = json.loads(json_data)
-            except Exception as err:
-              print("WARNING: No file present on the s3 Bucket, starting a new file!")
+              response = s3_client.get_object(Bucket=bucket, Key=key)
+            except ClientError as err:
+              if err.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                logger.info(f"s3://{bucket}/{key} does not exist yet, starting a new file.")
+                return {}, None
+              raise
+            return json.loads(response["Body"].read().decode("utf-8")), response["ETag"]
 
+          def write_s3_object(bucket: str, key: str, data: Dict[str, Any], etag: Optional[str]) -> None:
+            """Conditional write: S3 rejects it if the object changed (IfMatch)
+            or was created (IfNoneMatch) since it was read."""
+            condition = {"IfMatch": etag} if etag else {"IfNoneMatch": "*"}
+            s3_client.put_object(
+              Body=json.dumps(data, default=json_serial, indent=2).encode("utf-8"),
+              Bucket=bucket,
+              Key=key,
+              ContentType="application/json",
+              **condition
+            )
+
+          def update_s3_data(bucket: str, key: str, parameter_key: str, value: Any, context) -> None:
+            """Optimistic locking: read + modify + conditional write, retried while another
+            invocation wrote the file in between, until the Lambda is about to time out."""
             paths = parameter_key.split(":")
             last_index = paths.pop()
-            get_node(data, paths)[last_index] = transit_gateway_data['TransitGateways'][0]
+            attempt = 0
+            while True:
+              attempt += 1
+              s3_data, etag = read_s3_object(bucket, key)
+              get_node(s3_data, paths)[last_index] = value
+              try:
+                write_s3_object(bucket, key, s3_data, etag)
+                logger.info(f"{parameter_key} written in s3://{bucket}/{key} (attempt {attempt}).")
+                return
+              except ClientError as err:
+                if err.response["Error"]["Code"] not in RETRYABLE_S3_CODES:
+                  raise
+                delay = random.uniform(0.1, min(3.0, 0.2 * 2 ** attempt))  # exponential backoff + jitter
+                if context.get_remaining_time_in_millis() < (delay + 5) * 1000:
+                  raise RuntimeError(f"Could not update s3://{bucket}/{key} after {attempt} attempts (concurrent writes).") from err
+                logger.warning(f"Concurrent write on s3://{bucket}/{key} (attempt {attempt}), retry in {delay:.2f}s.")
+                time.sleep(delay)
+
+          def lambda_handler(event, context):
+            props = event["ResourceProperties"]
+            bucket = props["Bucket"]
+            key = f"{props['BucketKey']}/{props['BucketObject']}"
+            parameter_key = props["Key"]
+            resource_id = props["Value"]
+            request_type = event.get("RequestType")
+            physical_id = event.get("PhysicalResourceId") or parameter_key
+
+            logger.info(f"{request_type} {props.get('ResourceType', '')} {resource_id} -> {parameter_key} in s3://{bucket}/{key}")
+
+            # Delete: nothing to do, the file keeps the last known description
+            if request_type == "Delete":
+              cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, physical_id)
+              return
 
             try:
-              # Wrote data file from s3
-              s3_response = s3_client.put_object(
-                  Body=bytes(json.dumps(data).encode('UTF-8')),
-                  Bucket=bucket,
-                  Key=key
-              )
-              response_data[last_index] = transit_gateway_data['CustomerGateways'][0]
-              cfnresponse.send(event, context, cfnresponse.SUCCESS, response_data, "CustomResourcePhysicalID")
+              resource_data = fetch_resource_data(props.get("Region"), resource_id)
+              update_s3_data(bucket, key, parameter_key, resource_data, context)
+              cfnresponse.send(event, context, cfnresponse.SUCCESS, {"Value": resource_id}, physical_id)
             except Exception as err:
-              print("ERROR: Can't save to s3 Bucket")
-              response_data["Data"] = str(err)
-              cfnresponse.send(event, context, cfnresponse.FAILED, response_data, "CustomResourcePhysicalID")
+              logger.error("An error occurred during processing", exc_info=True)
+              cfnresponse.send(event, context, cfnresponse.FAILED, {"Data": str(err)}, physical_id)
       Description: Function to update parameter from JSON file in a S3 bucket
       FunctionName: !Ref FunctionName
       Handler: index.lambda_handler
@@ -234,6 +290,7 @@ Resources:
       - !GetAtt LambdaFunctionRole.Arn
       - !Join [ ":", [ "arn:aws:iam:", !Ref "AWS::AccountId", !Sub "role/${FunctionName}Role" ] ]
       Runtime: python3.12
+      Timeout: 50
     UpdateReplacePolicy: Delete
 
   LambdaFunctionRoleToS3:

@@ -1,0 +1,332 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:
+  This template for creating lambda to get SQS resources type and backup un S3
+  # Event JSON to test Lambda
+  # {
+  #   "ResourceProperties": {
+  #     "Bucket": "hawkfund-cloudformation",
+  #     "BucketKey": "62_VPCInterfaceEndPointForSQS",
+  #     "BucketObject": "Data.json",
+  #     "Region": "eu-west-3",
+  #     "ResourceType": "Queue",
+  #     "Key": "eu-west-3:ANS:dev:SQS:Queue:MyQueue",
+  #     "Value": "https://sqs.eu-west-3.amazonaws.com/612187453729/My-Queue"
+  #   }
+  # }
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation bucket URL
+    Type: String
+  BucketKey:
+    Default: ""
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String
+  ProjectName:
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    Type: String
+  SaveInS3File:
+    AllowedValues: ["false", "true"]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  ApplicationLogLevel:
+    AllowedValues: [TRACE,DEBUG,INFO,WARN,ERROR,FATAL]
+    Default: TRACE
+    Description: |
+      Set this property to filter the application logs for your function that Lambda sends to CloudWatch. 
+      Lambda only sends application logs at the selected level of detail and lower, 
+      where TRACE is the highest level and FATAL is the lowest.
+    Type: String
+  CreateRole:
+    AllowedValues: [ "false", "true" ]
+    Default: "true"
+    Description: "Save resources information in s3 file"
+    Type: String
+  FunctionName:
+    Default: SqsResourceToS3
+    Type: String
+  LogFormat:
+    AllowedValues: [Text, JSON]
+    Default: JSON
+    Description: |
+      The format in which Lambda sends your function's application and system logs to CloudWatch.
+      Select between plain text and structured JSON.
+    Type: String
+  LogGroupClass:
+    AllowedValues: [STANDARD, INFREQUENT_ACCESS]
+    Default: STANDARD
+    Description: Specifies the log group class for this log group.
+    Type: String
+  RetentionInDays:
+    AllowedValues:
+      [1,3,5,7,14,30,60,90,120,150,180,365,400,545,731,1096,1827,2192,2557,2922,3288,3653]
+    Default: 1
+    Description: |
+      The number of days to retain the log events in the specified log group.
+      Possible values are: 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, and 3653.
+    Type: String
+  SystemLogLevel:
+    AllowedValues: [DEBUG, INFO, WARN]
+    Default: WARN
+    Description: |
+      Set this property to filter the system logs for your function that Lambda sends to CloudWatch.
+      Lambda only sends system logs at the selected level of detail and lower,
+      where DEBUG is the highest level and WARN is the lowest.
+    Type: String
+
+Conditions:
+  CreateRole: !Equals [!Ref CreateRole, "true" ]
+  SaveInS3File: !And 
+    - !Equals [!Ref CreateRole, "true" ]
+    - !Equals [ !Ref SaveInS3File, "true"]
+
+Resources:
+  LambdaFunctionRole:
+    Type: AWS::IAM::Role
+    Condition: CreateRole
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+            Action:
+              - sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaRole
+      Path: "/"
+      Policies:
+        - PolicyName: UpdateObjectFromS3Policy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Action: s3:ListBucket
+                Effect: Allow
+                Resource: !Sub "arn:aws:s3:::${Bucket}"
+              - Action:
+                  - s3:DeleteObject
+                  - s3:GetObject
+                  - s3:List*
+                  - s3:ListBucket
+                  - s3:PutObject
+                Effect: Allow
+                Resource:
+                  - !Join [":", ["arn:aws:s3::", !Sub "${Bucket}/${BucketKey}"]]
+                  - !Join [":", ["arn:aws:s3::", !Sub "${Bucket}/${BucketKey}/*"]]
+        - PolicyName: !Sub "${FunctionName}-Policy"
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "sqs:GetQueueAttributes"
+                Resource:
+                  - "*"
+      RoleName: !Sub "${FunctionName}"
+      Tags:
+        - Key: EnvironmentName
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: "CloudFormation"
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: Name
+          Value: !Sub "${ProjectName}-${EnvironmentName}-${FunctionName}"
+        - Key: StackName
+          Value: !Ref AWS::StackName
+
+  LambdaFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupClass: !Ref LogGroupClass
+      LogGroupName: !Sub "/aws/lambda/${FunctionName}"
+      RetentionInDays: !Ref RetentionInDays
+    UpdateReplacePolicy: Delete
+
+  LambdaFunction:
+    Type: AWS::Lambda::Function
+    DeletionPolicy: Delete
+    Properties:
+      Code:
+        ZipFile: |
+          import boto3
+          import cfnresponse
+          import json
+          import logging
+          import random
+          import time
+          from botocore.exceptions import ClientError
+          from datetime import datetime
+          from typing import Any, Dict, Optional, Tuple
+
+          logging.basicConfig(level=logging.INFO)
+          logger = logging.getLogger(__name__)
+
+          s3_client = boto3.client('s3')
+
+          # Error codes returned by S3 when a conditional write loses the race
+          RETRYABLE_S3_CODES = ("PreconditionFailed", "ConditionalRequestConflict", "412", "409")
+
+          def get_node(my_dict: Dict[str, Any], paths: list) -> Dict[str, Any]:
+            """Navigate through the dictionary using the given paths."""
+            for key in paths:
+              my_dict = my_dict.setdefault(key, {})
+            return my_dict
+
+          def fetch_resource_data(region: str, resource_type: str, resource_id: str) -> Dict[str, Any]:
+            logger.info(f"Fetch SQS resource {resource_type} with ID: {resource_id}.")
+            sqs_client = boto3.client('sqs', region)
+
+            """Fetch SQS resource data from with retry logic."""
+            try:
+              match (resource_type):
+                case "Queue":
+                  response = sqs_client.get_queue_attributes(QueueUrl=resource_id, AttributeNames=["All"])
+                  return response['Attributes']
+                case _:
+                  logger.warning(f"Unsupported resource type: {resource_type}")
+                  return {}
+            except ClientError as err:
+              logger.warning(f"Wrong resource ID: {resource_id}")
+              return {}
+
+          def json_serial(obj: Any) -> str:
+            """Helper function to serialize datetime objects."""
+            if isinstance(obj, datetime):
+              return obj.isoformat()
+            raise TypeError(f"Type {type(obj)} not serializable")
+
+          def read_s3_object(bucket: str, key: str) -> Tuple[Dict[str, Any], Optional[str]]:
+            """Return (data, etag). ({}, None) only when the object does not exist yet.
+            Any other error is raised: never overwrite the file from an empty dict after a failed read."""
+            try:
+              response = s3_client.get_object(Bucket=bucket, Key=key)
+            except ClientError as err:
+              if err.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                logger.info(f"s3://{bucket}/{key} does not exist yet, starting a new file.")
+                return {}, None
+              raise
+            return json.loads(response["Body"].read().decode("utf-8")), response["ETag"]
+
+          def write_s3_object(bucket: str, key: str, data: Dict[str, Any], etag: Optional[str]) -> None:
+            """Conditional write: S3 rejects it if the object changed (IfMatch)
+            or was created (IfNoneMatch) since it was read."""
+            condition = {"IfMatch": etag} if etag else {"IfNoneMatch": "*"}
+            s3_client.put_object(
+              Body=json.dumps(data, default=json_serial, indent=2).encode("utf-8"),
+              Bucket=bucket,
+              Key=key,
+              ContentType="application/json",
+              **condition
+            )
+
+          def update_s3_data(bucket: str, key: str, parameter_key: str, value: Any, context) -> None:
+            """Optimistic locking: read + modify + conditional write, retried while another
+            invocation wrote the file in between, until the Lambda is about to time out."""
+            paths = parameter_key.split(":")
+            last_index = paths.pop()
+            attempt = 0
+            while True:
+              attempt += 1
+              s3_data, etag = read_s3_object(bucket, key)
+              get_node(s3_data, paths)[last_index] = value
+              try:
+                write_s3_object(bucket, key, s3_data, etag)
+                logger.info(f"{parameter_key} written in s3://{bucket}/{key} (attempt {attempt}).")
+                return
+              except ClientError as err:
+                if err.response["Error"]["Code"] not in RETRYABLE_S3_CODES:
+                  raise
+                delay = random.uniform(0.1, min(3.0, 0.2 * 2 ** attempt))  # exponential backoff + jitter
+                if context.get_remaining_time_in_millis() < (delay + 5) * 1000:
+                  raise RuntimeError(f"Could not update s3://{bucket}/{key} after {attempt} attempts (concurrent writes).") from err
+                logger.warning(f"Concurrent write on s3://{bucket}/{key} (attempt {attempt}), retry in {delay:.2f}s.")
+                time.sleep(delay)
+
+          def lambda_handler(event, context):
+            props = event["ResourceProperties"]
+            bucket = props["Bucket"]
+            key = f"{props['BucketKey']}/{props['BucketObject']}"
+            parameter_key = props["Key"]
+            resource_id = props["Value"]
+            request_type = event.get("RequestType")
+            physical_id = event.get("PhysicalResourceId") or parameter_key
+
+            logger.info(f"{request_type} {props.get('ResourceType', '')} {resource_id} -> {parameter_key} in s3://{bucket}/{key}")
+
+            # Delete: nothing to do, the file keeps the last known description
+            if request_type == "Delete":
+              cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, physical_id)
+              return
+
+            try:
+              resource_data = fetch_resource_data(props["Region"], props["ResourceType"], resource_id)
+              update_s3_data(bucket, key, parameter_key, resource_data, context)
+              cfnresponse.send(event, context, cfnresponse.SUCCESS, {"Value": resource_id}, physical_id)
+            except Exception as err:
+              logger.error("An error occurred during processing", exc_info=True)
+              cfnresponse.send(event, context, cfnresponse.FAILED, {"Data": str(err)}, physical_id)
+      Description: Function to update parameter from JSON file in a S3 bucket
+      FunctionName: !Ref FunctionName
+      Handler: index.lambda_handler
+      LoggingConfig:
+        ApplicationLogLevel: !Ref ApplicationLogLevel
+        LogFormat: !Ref LogFormat
+        LogGroup: !Sub "/aws/lambda/${FunctionName}"
+        SystemLogLevel: !Ref SystemLogLevel
+      MemorySize: 128
+      Role: !If 
+      - CreateRole
+      - !GetAtt LambdaFunctionRole.Arn
+      - !Join [ ":", [ "arn:aws:iam:", !Ref "AWS::AccountId", !Sub "role/${FunctionName}Role" ] ]
+      Runtime: python3.12
+      Timeout: 50
+    UpdateReplacePolicy: Delete
+
+  LambdaFunctionRoleToS3:
+    Type: AWS::CloudFormation::CustomResource
+    Condition: SaveInS3File
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ServiceToken: !Join [ ":", [ "arn:aws:lambda", !Sub "${AWS::Region}", !Sub "${AWS::AccountId}", "function:IAMResourceToS3"]]
+      ServiceTimeout: 60
+      Bucket: !Ref Bucket
+      BucketKey: !Ref BucketKey
+      BucketObject: !Ref BucketObject
+      Region: !Ref AWS::Region
+      ResourceType: "Role"
+      Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:IAM:Role:${FunctionName}Role"
+      Value: !Ref LambdaFunctionRole
+
+Outputs:
+  LambdaFunctionArn:
+    Description: ARN of the Lambda Function
+    Value: !GetAtt LambdaFunction.Arn
+  LogGroupId:
+    Description: Lambda Function Log Group Id
+    Value: !Ref LambdaFunctionLogGroup
+  RoleArn:
+    Description: Lambda Function Role Arn
+    Value: !If [ CreateRole, !GetAtt LambdaFunctionRole.Arn, "" ]

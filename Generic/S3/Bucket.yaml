@@ -1,0 +1,64 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description:  "Generic template to create S3 bucket and"
+
+Parameters:
+  # Global parameters
+  Bucket:
+    Default: "hawkfund-cloudformation"
+    Description: CloudFormation bucket URL
+    Type: String
+  BucketKey:
+    Default: ""
+    Description: Key to find object in the bucket
+    Type: String
+  BucketObject:
+    Default: "Data.json"
+    Description: "File to store data in the bucket"
+    Type: String
+  EnvironmentName:
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
+    Default: "dev"
+    Description: "Environment name that prefix all resources"
+    Type: String    
+  ProjectName:
+    AllowedPattern: "^[a-zA-Z][a-zA-Z0-9-]*$"
+    Default: "ANS"
+    Description: "Project name that prefix all resources"
+    MinLength: 1
+    MaxLength: 20
+    Type: String
+  SaveInS3File:
+    AllowedValues: [ "false", "true" ]
+    Default: "false"
+    Description: "Save resources information in s3 file"
+    Type: String
+
+  # Stack parameters
+  AccessControl:
+    AllowedValues: [ "Private", "PublicRead", "PublicReadWrite", "AuthenticatedRead" ]
+    Default: "Private"
+    Description: "The access control for the S3 bucket."
+    Type: String
+  BucketName:
+    AllowedPattern: "^[a-z0-9.-]+$"
+    ConstraintDescription: "Must be a valid S3 bucket name (lowercase letters, numbers, dots, and hyphens only)"
+    Description: "The name of the S3 bucket to create."
+    Type: String
+
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      AccessControl: !Ref AccessControl
+      BucketName: !Ref BucketName
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-${EnvironmentName}-bucket"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Project
+          Value: !Ref ProjectName

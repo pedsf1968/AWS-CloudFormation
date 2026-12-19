@@ -1,26 +1,42 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: "Create an AMI from an EC2 instance."
+Description: "Create an AMI from an EC2 instance configured by an SSM document"
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: "Global" }
+        Parameters: [ProjectName, EnvironmentName, Bucket, BucketRegion, BucketKey, BucketObject, ApplicationLogLevel]
+      - Label: { default: "AMI" }
+        Parameters: [AmiName, SSMDocumentName, SsmMessage]
+      - Label: { default: "Base instance" }
+        Parameters: [InstanceName, ImageId, InstanceType, KeyName, IamInstanceProfile, UserData]
+      - Label: { default: "Network" }
+        Parameters: [SubnetId, AvailabilityZone, SecurityGroupIds, AssociatePublicIpAddress, SourceDestCheck]
 
 Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: "CloudFormation bucket name"
     Type: String
   BucketKey:
-    Default: "64_VPCEndpointServiceAndAccessThroughVPCEndpoint"
-    Description: Key to find object in the bucket
+    Default: ""
+    Description: "Key to find object in the bucket"
     Type: String
   BucketObject:
     Default: "Data.json"
     Description: "File to store data in the bucket"
     Type: String
+  BucketRegion:
+    Default: "eu-west-3"
+    Description: "Region of the CloudFormation bucket"
+    Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
-    Type: String    
+    Type: String
   ProjectName:
     Default: "ANS"
     Description: "Project name that prefix all resources"
@@ -29,125 +45,99 @@ Parameters:
   # Stack parameters
   AmiName:
     Default: ""
-    Description: Name of the AMI to create
+    Description: "Name of the AMI to create. Leave empty for <SSMDocumentName>-AMI."
     Type: String
   ApplicationLogLevel:
-    AllowedValues: [ TRACE, DEBUG, INFO, WARN, ERROR, FATAL ]
+    AllowedValues: [TRACE, DEBUG, INFO, WARN, ERROR, FATAL]
     Default: DEBUG
-    Description: |
-      Set this property to filter the application logs for your function that Lambda sends to CloudWatch. 
-      Lambda only sends application logs at the selected level of detail and lower, 
-      where TRACE is the highest level and FATAL is the lowest.
+    Description: "Log level of the Lambda functions sent to CloudWatch"
     Type: String
   AssociatePublicIpAddress:
-    AllowedValues:
-      - "false"
-      - "true"
-    Default: "false"
+    AllowedValues: ["false", "true"]
+    Default: "true"
     Description: >-
-      Indicates whether to assign a public IPv4 address to an instance. Applies
-      only if creating a network interface when launching an instance. The
-      network interface must be the primary network interface. If launching
-      into a default subnet, the default value is true.
+      Assign a public IPv4 address to the base instance. Needed in a public
+      subnet to reach SSM and package repositories without NAT or endpoints.
     Type: String
-  AvailabilityZone: # Required: No
-    Description: >-
-      The Availability Zone of the instance. If not specified, an Availability
-      Zone will be automatically chosen for you based on the load balancing
-      criteria for the Region. This parameter is not supported by
-      DescribeImageAttribute.
+  AvailabilityZone:
+    Default: ""
+    Description: "Availability Zone of the base instance. Leave empty to use the subnet's."
     Type: String
-  ElasticIP:
-    AllowedValues:
-      - "false"
-      - "true"
-    Default: "false"
-    Description: "Create elastic IP for the instance"
-    Type: String
-  IamInstanceProfile: # Required: No
+  IamInstanceProfile:
     Default: ""
     Description: >-
-      The name of an IAM instance profile. To create a new IAM instance profile,
-      use the AWS::IAM::InstanceProfile resource.
+      Name of the IAM instance profile of the base instance. Its role needs
+      AmazonSSMManagedInstanceCore for the SSM document to run.
     Type: String
-  ImageId: # Required: Conditional
-    Default: ami-096dd88190a75cd20
+  ImageId:
+    Default: ""
     Description: >-
-      The ID of the AMI. An AMI ID is required to launch an instance and must
-      be specified here or in a launch template.
-    Type: AWS::EC2::Image::Id
-  InstanceName:
-    Description: "Instance name"
+      Source AMI ID (ami-xxxxxxxx). Leave empty to use the latest
+      Amazon Linux 2023 x86_64 AMI.
     Type: String
-  InstanceType: # Required: No
+  InstanceName:
+    Description: "Base instance name, also used as hostname"
+    MinLength: 1
+    Type: String
+  InstanceType:
     AllowedValues:
       - t3a.micro
+      - t3a.small
+      - t3a.medium
+      - t3.micro
+      - t3.small
+      - t3.medium
       - t2.small
       - t2.large
     Default: t3a.micro
-    Description: >-
-      The instance type. For more information, see Instance types in the Amazon
-      EC2 User Guide. When you change your EBS-backed instance type, instance
-      restart or replacement behavior depends on the instance type
-      compatibility between the old and new types. An instance with an instance
-      store volume as the root volume is always replaced. For more information,
-      see Change the instance type in the Amazon EC2 User Guide.
+    Description: "Instance type of the base instance (x86_64)"
     Type: String
-  KeyName: # Required: No
+  KeyName:
     Default: "ec2-keypair-eu-west-3-default"
-    Description: >-
-      The name of the key pair. You can create a key pair using CreateKeyPair
-      or ImportKeyPair.
+    Description: "Key pair name. Leave empty for none (SSM access only)."
     Type: String
-  SecurityGroupIds: # Required: Conditional
+  SecurityGroupIds:
     Default: ""
-    Description: >-
-      The IDs of the security groups. You can specify the IDs of existing
-      security groups and references to resources created by the stack
-      template. If you specify a network interface, you must specify any
-      security groups as part of the network interface.
+    Description: "Comma separated list of security group IDs. Leave empty for the VPC default security group."
     Type: CommaDelimitedList
-  SourceDestCheck: # Required: No
-    AllowedValues:
-      - "false"
-      - "true"
+  SourceDestCheck:
+    AllowedValues: ["false", "true"]
     Default: "true"
-    Description: >-
-      Enable or disable source/destination checks, which ensure that the
-      instance is either the source or the destination of any traffic that it
-      receives. If the value is true, source/destination checks are enabled;
-      otherwise, they are disabled. The default value is true. You must
-      disable source/destination checks if the instance runs services such as
-      network address translation, routing, or firewalls.
+    Description: "Enable source/destination checks on the base instance"
     Type: String
-  SubnetId: # Required: No
-    Description: >-
-      The ID of the subnet to launch the instance into. If you specify a
-      network interface, you must specify any subnets as part of the network
-      interface instead of using this parameter.
+  SsmMessage:
+    Default: "Instance behind a Load Balancer"
+    Description: "Value of the Message parameter given to the SSM document"
     Type: String
   SSMDocumentName:
-    Description: SSM Document to be executed on instance before creating AMI
+    Description: >-
+      SSM document run on the base instance before creating the AMI. It must
+      accept the parameters Message, WaitHandleUrl, StackName, Region and
+      ResourceName, and signal WaitHandleUrl when it is done.
+    MinLength: 1
     Type: String
-  UserData: # Required: No
+  SubnetId:
+    Description: "Subnet of the base instance"
+    Type: AWS::EC2::Subnet::Id
+  UserData:
     Default: ""
     Description: >-
-      The parameters or scripts to store as user data. Any scripts in user data
-      are run when you launch the instance. User data is limited to 16 KB. You
-      must provide base64-encoded text. For more information, see Fn::Base64.
-      If the root volume is an EBS volume and you update user data,
-      CloudFormation restarts the instance. If the root volume is an instance
-      store volume and you update user data, the instance is replaced.
+      Plain text user data (this template applies Fn::Base64). Leave empty
+      to use the default script (hostname + SSM agent).
     Type: String
 
 Conditions:
-  hasElasticIP: !Equals [!Ref ElasticIP, "true"]
+  hasAmiName: !Not [!Equals [!Ref AmiName, ""]]
+  hasAvailabilityZone: !Not [!Equals [!Ref AvailabilityZone, ""]]
+  hasIamInstanceProfile: !Not [!Equals [!Ref IamInstanceProfile, ""]]
+  hasImageId: !Not [!Equals [!Ref ImageId, ""]]
+  hasKeyName: !Not [!Equals [!Ref KeyName, ""]]
   hasNoUserData: !Equals [!Ref UserData, ""]
-  hasNoAmiName: !Equals [!Ref AmiName, ""]
+  hasSecurityGroupIds: !Not [!Equals [!Join ["", !Ref SecurityGroupIds], ""]]
 
 Resources:
-  # Create all needed Lambda
-  CreateAmiFromInstanceIdStack: # Lambda to create AMI from Instance
+  # Lambda to create the AMI from the instance
+  CreateAmiFromInstanceIdStack:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
@@ -159,10 +149,11 @@ Resources:
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         ApplicationLogLevel: !Ref ApplicationLogLevel
-      TemplateURL: !Sub "https://${Bucket}.s3.eu-west-3.amazonaws.com/Generic/Lambda/CreateAmiFromInstanceId.yaml"
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/CreateAmiFromInstanceId.yaml"
       TimeoutInMinutes: 5
 
-  CheckSsmExecutionCompleteStack: # Lambda to check the execution of SSM Association
+  # Lambda to check the execution of the SSM association
+  CheckSsmExecutionCompleteStack:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
@@ -174,26 +165,29 @@ Resources:
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         ApplicationLogLevel: !Ref ApplicationLogLevel
-      TemplateURL: !Sub "https://${Bucket}.s3.eu-west-3.amazonaws.com/Generic/Lambda/CheckSsmExecutionComplete.yaml"
+      # File name is case sensitive in S3
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/Lambda/CheckSSMExecutionComplete.yaml"
       TimeoutInMinutes: 5
 
-  # Create base instance
+  # Base instance
   Instance:
     Type: AWS::EC2::Instance
     Properties:
-      AvailabilityZone: !Ref AvailabilityZone
-      ImageId: !Ref ImageId
+      AvailabilityZone: !If [hasAvailabilityZone, !Ref AvailabilityZone, !Ref "AWS::NoValue"]
+      IamInstanceProfile: !If [hasIamInstanceProfile, !Ref IamInstanceProfile, !Ref "AWS::NoValue"]
+      ImageId: !If
+        - hasImageId
+        - !Ref ImageId
+        - "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
       InstanceType: !Ref InstanceType
-      IamInstanceProfile: !Ref IamInstanceProfile
-      KeyName: !Ref KeyName
-      # Network interfaces with security groups specified within
+      KeyName: !If [hasKeyName, !Ref KeyName, !Ref "AWS::NoValue"]
+      # Security groups and subnet must be set on the network interface
       NetworkInterfaces:
-        - DeviceIndex: 0
-          SubnetId: !Ref SubnetId
-          AssociatePublicIpAddress: true
+        - AssociatePublicIpAddress: !Ref AssociatePublicIpAddress
           DeleteOnTermination: true
-          GroupSet: !Ref SecurityGroupIds
-      # Remove the separate SecurityGroupIds property
+          DeviceIndex: "0"
+          GroupSet: !If [hasSecurityGroupIds, !Ref SecurityGroupIds, !Ref "AWS::NoValue"]
+          SubnetId: !Ref SubnetId
       SourceDestCheck: !Ref SourceDestCheck
       Tags:
         - Key: EnvironmentName
@@ -208,44 +202,61 @@ Resources:
           Value: !Ref AWS::StackName
       UserData: !If
         - hasNoUserData
-        - !Base64 |
-          #!/bin/bash
-          if grep -q "amzn" /etc/os-release; then
-            yum update -y
-            amazon-linux-extras install -y aws-ssm-agent
-          elif grep -q "Ubuntu" /etc/os-release; then
-            apt update -y
-            apt install -y aws-ssm-agent
-          elif grep -q "CentOS" /etc/os-release || grep -q "Red Hat" /etc/os-release; then
-            yum update -y
-            yum install -y amazon-ssm-agent
-          fi
-          systemctl enable amazon-ssm-agent
-          systemctl start amazon-ssm-agent
-        - !Ref UserData
+        - Fn::Base64: !Sub |
+            #!/bin/bash
+            set -uxo pipefail
 
-  # Wait condition handle for Apache installation
+            exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
+            echo "Starting user data script execution..."
+
+            # Installs must not stop the script (e.g. no Internet access)
+            SSM_SERVICE=amazon-ssm-agent
+            if grep -q "amzn" /etc/os-release; then
+              # SSM agent is preinstalled on standard Amazon Linux AMIs
+              rpm -q amazon-ssm-agent || dnf install -y amazon-ssm-agent || yum install -y amazon-ssm-agent || echo "SSM agent install failed"
+            elif grep -q "Ubuntu" /etc/os-release; then
+              # SSM agent is distributed as a snap on Ubuntu
+              SSM_SERVICE=snap.amazon-ssm-agent.amazon-ssm-agent.service
+              snap list amazon-ssm-agent || snap install amazon-ssm-agent --classic || echo "SSM agent install failed"
+            elif grep -qE "CentOS|Red Hat" /etc/os-release; then
+              rpm -q amazon-ssm-agent || yum install -y https://s3.${AWS::Region}.amazonaws.com/amazon-ssm-${AWS::Region}/latest/linux_amd64/amazon-ssm-agent.rpm || echo "SSM agent install failed"
+            fi
+
+            # Hostname: lowercase, spaces replaced by '-', only [a-z0-9-]
+            NEW_HOSTNAME=$(echo "${InstanceName}" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')
+            hostnamectl set-hostname "$NEW_HOSTNAME" || echo "Hostname change failed"
+
+            # Enable and start SSM agent, the SSM document needs it
+            systemctl enable "$SSM_SERVICE" || echo "SSM agent enable failed"
+            systemctl restart "$SSM_SERVICE" || echo "SSM agent restart failed"
+            systemctl status "$SSM_SERVICE" --no-pager || echo "SSM agent is not running"
+
+            echo "User data script completed!"
+        - Fn::Base64: !Ref UserData
+
+  # Signaled by the SSM document when the configuration is done
   SSMAssociationWaitHandle:
     Type: AWS::CloudFormation::WaitConditionHandle
 
-  # Wait condition for Apache installation completion
   SSMAssociationWaitCondition:
     Type: AWS::CloudFormation::WaitCondition
-    DependsOn: 
-      - SSMAssociation
+    DependsOn: SSMAssociation
     Properties:
       Count: 1
       Handle: !Ref SSMAssociationWaitHandle
-      Timeout: 1800  # 30 minutes - should match or exceed SSM association timeout
+      Timeout: 1800 # 30 minutes, more than the SSM association timeout
 
-  # Apply SSM Document to the instance
+  # Apply the SSM document to the instance
   SSMAssociation:
     Type: AWS::SSM::Association
     Properties:
+      AssociationName: !Sub "${ProjectName}-${EnvironmentName}-${SSMDocumentName}"
+      MaxConcurrency: "1"
+      MaxErrors: "0"
       Name: !Ref SSMDocumentName
       Parameters:
-        Message: 
-          - "Instance behind a Load Balancer"
+        Message:
+          - !Ref SsmMessage
         WaitHandleUrl:
           - !Ref SSMAssociationWaitHandle
         StackName:
@@ -257,40 +268,38 @@ Resources:
       Targets:
         - Key: InstanceIds
           Values:
-          - !Ref Instance
-      # FIXED: Use a simpler, compliant association name format
-      AssociationName: !Sub "${ProjectName}-${EnvironmentName}-${SSMDocumentName}"
-      WaitForSuccessTimeoutSeconds: 1200  # 20 minutes
-      MaxConcurrency: "1"
-      MaxErrors: "0"
+            - !Ref Instance
+      WaitForSuccessTimeoutSeconds: 1200 # 20 minutes
 
-  # Check the completion of the SSM application
+  # Check the completion of the SSM execution
   CheckSsmExecutionComplete:
     Type: AWS::CloudFormation::CustomResource
-    DependsOn:
-      - CheckSsmExecutionCompleteStack
-      - SSMAssociationWaitCondition  # ✅ Add this dependency
+    DependsOn: SSMAssociationWaitCondition
     Properties:
-      ServiceToken: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:CheckSsmExecutionComplete"
+      # Using the nested stack output also waits for the Lambda to exist
+      ServiceToken: !GetAtt CheckSsmExecutionCompleteStack.Outputs.LambdaFunctionArn
       AssociationId: !Ref SSMAssociation
       InstanceId: !Ref Instance
       MaxWaitTimeMinutes: 10
 
-  # Create AMI
+  # Create the AMI, kept when the stack is deleted
   CreateAmi:
     Type: AWS::CloudFormation::CustomResource
     DeletionPolicy: Retain
-    DependsOn:
-      - CheckSsmExecutionComplete
+    DependsOn: CheckSsmExecutionComplete
     UpdateReplacePolicy: Retain
     Properties:
-      ServiceToken: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:CreateAmiFromInstanceId"
+      ServiceToken: !GetAtt CreateAmiFromInstanceIdStack.Outputs.LambdaFunctionArn
       InstanceId: !Ref Instance
       Name: !If
-        - hasNoAmiName
-        - !Sub "${SSMDocumentName}-AMI"
+        - hasAmiName
         - !Ref AmiName
+        - !Sub "${SSMDocumentName}-AMI"
 
 Outputs:
   ImageId:
+    Description: "ID of the created AMI"
     Value: !GetAtt CreateAmi.ImageId
+  InstanceId:
+    Description: "ID of the base instance used to create the AMI"
+    Value: !Ref Instance

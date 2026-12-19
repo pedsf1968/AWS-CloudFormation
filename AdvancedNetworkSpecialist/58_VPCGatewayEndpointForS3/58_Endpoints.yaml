@@ -6,7 +6,7 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: "58_VPCGatewayEndpointForS3"
@@ -23,7 +23,7 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String    
@@ -86,10 +86,10 @@ Resources:
               ]
             }
           - { Bucket: !Ref Bucket, BucketKey: !Ref BucketKey }
-        RouteTableId: !Ref RouteTableId
-        SecurityGroupId: !Ref SecurityGroupId
+        RouteTableIds: !Ref RouteTableId
+        SecurityGroupIds: !Ref SecurityGroupId
         ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3'
-        SubnetId: !Ref SubnetId
+        SubnetIds: !Ref SubnetId
         VpcId: !Ref VpcId
         VpcEndpointType: "Gateway"
 

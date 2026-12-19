@@ -6,7 +6,7 @@ Parameters:
 # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: "77_TransitGatewayRestrictedRouting"
@@ -23,7 +23,7 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String    
@@ -240,12 +240,12 @@ Outputs:
 
   GatewayRouteIds:
     Description: "Gateway Route IDs"
-    Value: !GetAtt SubnetAPublicRouteStack.Outputs.GatewayRouteId
+    Value: !GetAtt SubnetAPublicRouteStack.Outputs.RouteId
 
   TransitGatewayRouteIds:
     Description: "Transit Gateway Route IDs"
     Value: !Join
       - ","
-      - - !GetAtt SubnetAPrivateRouteStack.Outputs.TransitGatewayRouteId
-        - !GetAtt SubnetBPrivateRouteStack.Outputs.TransitGatewayRouteId
-        - !GetAtt SubnetCPrivateRouteStack.Outputs.TransitGatewayRouteId
+      - - !GetAtt SubnetAPrivateRouteStack.Outputs.RouteId
+        - !GetAtt SubnetBPrivateRouteStack.Outputs.RouteId
+        - !GetAtt SubnetCPrivateRouteStack.Outputs.RouteId

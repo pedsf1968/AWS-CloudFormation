@@ -6,12 +6,12 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Description: Key to find object in the bucket
     Type: String
-    Default: "76_TransitGatewayRestrictedRouting"
+    Default: "76_TransitGatewayFullRouting"
   BucketObject:
     Description: "File to store data in the bucket"
     Type: String
@@ -22,11 +22,8 @@ Parameters:
     Description: "Region where is the Bucket"
     Type: String
   EnvironmentName:
-    AllowedValues:
-      - "dev"
-      - "test"
-      - "prod"
-    ConstraintDescription: Must specify dev, test or prod
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String

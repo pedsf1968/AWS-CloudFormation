@@ -25,11 +25,8 @@ Parameters:
     Description: "Environment name that prefix all resources"
     Type: String
     Default: "dev"
-    AllowedValues:
-      - "dev"
-      - "test"
-      - "prod"
-    ConstraintDescription: Must specify dev, test or prod
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
   ProjectName:
     Description: "Project name that prefix all resources"
     Type: String
@@ -153,7 +150,7 @@ Resources:
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
     Properties:
-      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/SSM/ApacheHttpdSsmBindServerAddARecordSsmD.yaml"
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/Generic/SSM/BindServerAddARecordSsmDocument.yaml"
       TimeoutInMinutes: 10
       Parameters:
         Bucket: !Ref Bucket

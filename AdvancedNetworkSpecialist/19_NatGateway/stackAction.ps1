@@ -93,7 +93,6 @@ function Get-DefaultValues {
     # Get bucket key from current directory
     if (-not $script:BucketKey) {
         $script:BucketKey = Split-Path (Get-Location) -Leaf
-        $script:Key = ($currentDir -split '_')
         Write-Log "Using bucket key: $script:BucketKey"
     }
 

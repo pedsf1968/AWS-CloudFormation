@@ -6,7 +6,7 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: "113_VpcPeeringConnectionOverClientVpn"
@@ -22,8 +22,8 @@ Parameters:
     Description: "Region where is the Bucket"
     Type: String
   EnvironmentName:
-    AllowedValues: ["dev", "staging", "test", "prod"]
-    ConstraintDescription: "Must specify dev, staging, test or prod"
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String

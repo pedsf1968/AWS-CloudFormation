@@ -25,11 +25,8 @@ Parameters:
     Description: "Environment name that prefix all resources"
     Type: String
     Default: "dev"
-    AllowedValues:
-      - "dev"
-      - "test"
-      - "prod"
-    ConstraintDescription: Must specify dev, test or prod
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
   ProjectName:
     Description: "Project name that prefix all resources"
     Type: String

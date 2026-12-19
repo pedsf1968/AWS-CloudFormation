@@ -64,15 +64,15 @@ Metadata:
       - Label:
           default: "Certificates"
         Parameters:
-          - ServerName
-          - ClientName
+          - ServerBaseName
+          - ClientBaseName
           
 
 Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: "111_AccessingVpcClientInternetGatewayOverClientVpnConnection"
@@ -88,8 +88,8 @@ Parameters:
     Description: "Region where is the Bucket"
     Type: String
   EnvironmentName:
-    AllowedValues: ["dev", "staging", "test", "prod"]
-    ConstraintDescription: "Must specify dev, staging, test or prod"
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String
@@ -183,15 +183,15 @@ Parameters:
     Description: "Instances Key name"
     Type: String
 
-  RootCaName:
+  RootCaBaseName:
     Default: "root-ca.domain.kr"
     Description: "The name of the CA certificate"
     Type: String
-  ClientName:
+  ClientBaseName:
     Default: "client1.domain.kr"
     Description: "The full name of the client certificate"
     Type: String
-  ServerName:
+  ServerBaseName:
     Default: "application.domain.kr"  
     Description: "The full name of the server certificate"
     Type: String
@@ -208,6 +208,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -226,6 +227,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -243,6 +245,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -268,6 +271,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -314,6 +318,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -352,6 +357,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -361,14 +367,14 @@ Resources:
         BastionInstanceSecurityGroup: !GetAtt SecurityGroups.Outputs.BastionInstanceSecurityGroupId
         BastionInstanceSubnetId: !GetAtt VpcAndSubnets.Outputs.PublicSubnetId
         BastionInstanceType: !Ref BastionInstanceType
-        RootCaName: !Ref RootCaName
+        RootCaBaseName: !Ref RootCaBaseName
         CaServerInstanceImageId: !Ref CaServerInstanceImageId
         CaServerInstanceName: !Ref CaServerInstanceName
         CaServerInstanceProfile: !GetAtt Roles.Outputs.CaServerInstanceProfileId
         CaServerInstanceSecurityGroup: !GetAtt SecurityGroups.Outputs.CaServerInstanceSecurityGroupId
         CaServerInstanceSubnetId: !Select [0, !Split [ ",", !GetAtt VpcAndSubnets.Outputs.PrivateSubnetIds ]]
         CaServerInstanceType: !Ref CaServerInstanceType
-        ClientName: !Ref ClientName
+        ClientBaseName: !Ref ClientBaseName
         ApplicationInstanceImageId: !Ref ApplicationInstanceImageId
         ApplicationInstanceName: !Ref ApplicationInstanceName
         ApplicationInstanceProfile: !GetAtt Roles.Outputs.ApplicationInstanceProfileId
@@ -378,7 +384,7 @@ Resources:
           - !Split [ ",", !GetAtt VpcAndSubnets.Outputs.PrivateSubnetIds ]
         ApplicationInstanceType: !Ref ApplicationInstanceType
         KeyName: !Ref KeyName
-        ServerName: !Ref ServerName
+        ServerBaseName: !Ref ServerBaseName
 
   Endpoints:
     Type: AWS::CloudFormation::Stack
@@ -388,7 +394,7 @@ Resources:
       - Instances
     UpdateReplacePolicy: Delete
     Properties:
-      TemplateURL: !Sub "https://${Bucket}.s3.eu-west-3.amazonaws.com/${BucketKey}/111_Endpoints.yaml"
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/111_Endpoints.yaml"
       TimeoutInMinutes: 10
       Parameters:
         Bucket: !Ref Bucket
@@ -400,10 +406,10 @@ Resources:
         SaveInS3File: !Ref SaveInS3File
         ClientVpnEndpointName: "MyClientVPNEndpoint"
         ClientCidrBlock: "10.10.0.0/16"
-        ClientRootCertificateChainArn: !Sub "/${ProjectName}/${EnvironmentName}/certificates/${ClientName}/arn"
+        ClientRootCertificateChainArn: !Sub "/${ProjectName}/${EnvironmentName}/certificates/${ClientBaseName}/arn"
         Description: "My Client VPN Endpoint"
         SecurityGroupId: !GetAtt SecurityGroups.Outputs.ENISecurityGroupId
-        ServerCertificateArn: !Sub "/${ProjectName}/${EnvironmentName}/certificates/${ServerName}/arn"
+        ServerCertificateArn: !Sub "/${ProjectName}/${EnvironmentName}/certificates/${ServerBaseName}/arn"
         TargetNetworkCidr: !GetAtt VpcAndSubnets.Outputs.VpcCidrBlock
         TargetSubnetId: !Select [1, !Split [ ",", !GetAtt VpcAndSubnets.Outputs.PrivateSubnetIds ]]
         TransportProtocol: "udp"

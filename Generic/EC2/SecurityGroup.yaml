@@ -1,16 +1,26 @@
 ---
 AWSTemplateFormatVersion: "2010-09-09"
-Description:  "Generic template create Security Groups"
+Description: "Generic template to create a Security Group with an optional ingress rule"
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: "Global" }
+        Parameters: [ProjectName, EnvironmentName, SaveInS3File, Bucket, BucketKey, BucketObject]
+      - Label: { default: "Security Group" }
+        Parameters: [Name, SecurityGroupName, SecurityGroupDescription, VpcId]
+      - Label: { default: "Ingress rule (optional)" }
+        Parameters: [IngressCidrIp, IngressSourceSecurityGroupId, IngressIpProtocol, IngressFromPort, IngressToPort, IngressDescription]
 
 Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: "CloudFormation bucket name"
     Type: String
   BucketKey:
-    Default: "63_VPCPrivateLink"
-    Description: Key to find object in the bucket
+    Default: ""
+    Description: "Key to find object in the bucket"
     Type: String
   BucketObject:
     Default: "Data.json"
@@ -18,38 +28,84 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
-    Type: String    
+    Type: String
   ProjectName:
     Default: "ANS"
     Description: "Project name that prefix all resources"
     Type: String
   SaveInS3File:
-    AllowedValues: [ "false", "true" ]
+    AllowedValues: ["false", "true"]
     Default: "false"
     Description: "Save resources information in s3 file"
     Type: String
 
-# Stack parameters
+  # Stack parameters
+  IngressCidrIp:
+    Default: ""
+    AllowedPattern: "^$|^(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}$"
+    ConstraintDescription: "Must be empty or an IPv4 CIDR (e.g. 10.0.0.0/16)"
+    Description: >-
+      Source IPv4 CIDR of the ingress rule. Leave empty (and no source
+      security group) to create the security group without ingress rule.
+    Type: String
+  IngressDescription:
+    Default: "Managed by CloudFormation"
+    Description: "Description of the ingress rule"
+    Type: String
+  IngressFromPort:
+    Default: 22
+    Description: "Start of the port range (-1 for all, with protocol -1 or icmp)"
+    MaxValue: 65535
+    MinValue: -1
+    Type: Number
+  IngressIpProtocol:
+    AllowedValues: ["tcp", "udp", "icmp", "-1"]
+    Default: "tcp"
+    Description: "Protocol of the ingress rule (-1 for all protocols)"
+    Type: String
+  IngressSourceSecurityGroupId:
+    Default: ""
+    Description: >-
+      Source security group ID of the ingress rule, used instead of
+      IngressCidrIp. Leave empty for none.
+    Type: String
+  IngressToPort:
+    Default: 22
+    Description: "End of the port range (-1 for all, with protocol -1 or icmp)"
+    MaxValue: 65535
+    MinValue: -1
+    Type: Number
   Name:
     Default: "Default"
-    Description: "Security Group name"
+    Description: "Logical name, used in the Name tag and the S3 keys"
     Type: String
   SecurityGroupDescription:
+    Default: "Managed by CloudFormation"
+    Description: "Description of the security group (cannot be changed without replacement)"
     Type: String
   SecurityGroupName:
+    Description: "Security group name, prefixed by project and environment"
+    MinLength: 1
     Type: String
-  SecurityGroupIngress:
-    Type: String
-    Default: "0.0.0.0/0"
   VpcId:
     Description: "ID of the VPC"
-    Type: String
+    Type: AWS::EC2::VPC::Id
 
 Conditions:
-  SaveInS3File: !Equals [ !Ref SaveInS3File, "true"]
+  hasIngressCidrIp: !Not [!Equals [!Ref IngressCidrIp, ""]]
+  hasIngressSourceSecurityGroupId: !Not [!Equals [!Ref IngressSourceSecurityGroupId, ""]]
+  hasIngressRule: !Or [!Condition hasIngressCidrIp, !Condition hasIngressSourceSecurityGroupId]
+  SaveInS3File: !Equals [!Ref SaveInS3File, "true"]
+
+Rules:
+  OneIngressSource:
+    RuleCondition: !Not [!Equals [!Ref IngressCidrIp, ""]]
+    Assertions:
+      - Assert: !Equals [!Ref IngressSourceSecurityGroupId, ""]
+        AssertDescription: "Set IngressCidrIp or IngressSourceSecurityGroupId, not both"
 
 Resources:
   SecurityGroup:
@@ -57,34 +113,45 @@ Resources:
     Properties:
       GroupDescription: !Ref SecurityGroupDescription
       GroupName: !Sub "${ProjectName}-${EnvironmentName}-${SecurityGroupName}"
-      SecurityGroupIngress: !Ref SecurityGroupIngress
       Tags:
         - Key: EnvironmentName
           Value: !Ref EnvironmentName
         - Key: ManagedBy
           Value: "CloudFormation"
         - Key: Name
-          Value:  !Sub "${ProjectName}-${EnvironmentName}-${Name}"
+          Value: !Sub "${ProjectName}-${EnvironmentName}-${Name}"
         - Key: ProjectName
           Value: !Ref ProjectName
         - Key: StackName
           Value: !Ref AWS::StackName
       VpcId: !Ref VpcId
 
+  # Separate resource: rules can be changed without replacing the group
+  SecurityGroupIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: hasIngressRule
+    Properties:
+      CidrIp: !If [hasIngressCidrIp, !Ref IngressCidrIp, !Ref "AWS::NoValue"]
+      Description: !Ref IngressDescription
+      FromPort: !Ref IngressFromPort
+      GroupId: !GetAtt SecurityGroup.GroupId
+      IpProtocol: !Ref IngressIpProtocol
+      SourceSecurityGroupId: !If [hasIngressSourceSecurityGroupId, !Ref IngressSourceSecurityGroupId, !Ref "AWS::NoValue"]
+      ToPort: !Ref IngressToPort
+
   SecurityGroupIdToS3:
     Type: AWS::CloudFormation::CustomResource
-    Condition: SaveInS3File 
+    Condition: SaveInS3File
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      ServiceToken: !Join [ ":", [ "arn:aws:lambda", !Sub "${AWS::Region}", !Sub "${AWS::AccountId}", "function:UpdateParametersFromS3"]]
+      ServiceToken: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:UpdateParametersFromS3"
       ServiceTimeout: 60
       Bucket: !Ref Bucket
       BucketKey: !Ref BucketKey
       BucketObject: !Ref BucketObject
       Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:EC2:SecurityGroup:${Name}:Id"
-      Value: !Ref SecurityGroup
-
+      Value: !GetAtt SecurityGroup.GroupId
 
   SecurityGroupToS3:
     Type: AWS::CloudFormation::CustomResource
@@ -92,15 +159,21 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      ServiceToken: !Join [ ":", [ "arn:aws:lambda", !Sub "${AWS::Region}", !Sub "${AWS::AccountId}", "function:SecurityGroupToS3"]]
+      ServiceToken: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:SecurityGroupToS3"
       ServiceTimeout: 60
       Bucket: !Ref Bucket
       BucketKey: !Ref BucketKey
       BucketObject: !Ref BucketObject
       Key: !Sub "${AWS::Region}:${ProjectName}:${EnvironmentName}:EC2:SecurityGroup:${Name}"
-      Value: !Ref SecurityGroup
+      Value: !GetAtt SecurityGroup.GroupId
 
 Outputs:
   SecurityGroupId:
     Description: "Security Group Id"
     Value: !GetAtt SecurityGroup.GroupId
+  SecurityGroupName:
+    Description: "Security Group name"
+    Value: !Sub "${ProjectName}-${EnvironmentName}-${SecurityGroupName}"
+  VpcId:
+    Description: "VPC of the Security Group"
+    Value: !GetAtt SecurityGroup.VpcId

@@ -91,7 +91,7 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: "113_VpcPeeringConnectionOverClientVpn"
@@ -107,8 +107,8 @@ Parameters:
     Description: "Region where is the Bucket"
     Type: String
   EnvironmentName:
-    AllowedValues: ["dev", "staging", "test", "prod"]
-    ConstraintDescription: "Must specify dev, staging, test or prod"
+    AllowedValues: ["dev", "test", "staging", "prod"]
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String
@@ -343,6 +343,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -362,6 +363,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -383,6 +385,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -412,6 +415,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -434,6 +438,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -485,6 +490,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -505,6 +511,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -544,6 +551,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -580,6 +588,7 @@ Resources:
         Bucket: !Ref Bucket
         BucketKey: !Ref BucketKey
         BucketObject: !Ref BucketObject
+        BucketRegion: !Ref BucketRegion
         EnvironmentName: !Ref EnvironmentName
         ProjectName: !Ref ProjectName
         SaveInS3File: !Ref SaveInS3File
@@ -600,7 +609,7 @@ Resources:
       - PrincipalInstances
     UpdateReplacePolicy: Delete
     Properties:
-      TemplateURL: !Sub "https://${Bucket}.s3.eu-west-3.amazonaws.com/${BucketKey}/113_Endpoints.yaml"
+      TemplateURL: !Sub "https://${Bucket}.s3.${BucketRegion}.amazonaws.com/${BucketKey}/113_Endpoints.yaml"
       TimeoutInMinutes: 10
       Parameters:
         Bucket: !Ref Bucket
@@ -619,5 +628,5 @@ Resources:
         TargetNetworkCidr: !GetAtt VpcAndSubnets.Outputs.VpcCidrBlock
         TargetSubnetId: !GetAtt VpcAndSubnets.Outputs.PrivateSubnetId
         TransportProtocol: "udp"
-        VpcId: !GetAtt VpcAndSubnets.Outputs.PrincipalVpcId
+        VpcId: !GetAtt VpcAndSubnets.Outputs.VpcId
         VpnPort: 443

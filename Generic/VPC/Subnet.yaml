@@ -6,7 +6,7 @@ Parameters:
   # Global parameters
   Bucket:
     Default: "hawkfund-cloudformation"
-    Description: CloudFormation buket URL
+    Description: CloudFormation bucket URL
     Type: String
   BucketKey:
     Default: ""
@@ -18,7 +18,7 @@ Parameters:
     Type: String
   EnvironmentName:
     AllowedValues: ["dev", "test", "staging", "prod"]
-    ConstraintDescription: "Must specify dev, test or prod"
+    ConstraintDescription: "Must specify dev, test, staging or prod"
     Default: "dev"
     Description: "Environment name that prefix all resources"
     Type: String    
@@ -203,10 +203,8 @@ Outputs:
     Export:
       Name: !Sub "${ProjectName}-${EnvironmentName}-${SubnetName}-CidrBlock"
   SubnetIpV6CidrBlock:
+    Condition: EnableIpv6
     Description: The IPv6 CIDR blocks that are associated with the subnet.
-    Value: !If 
-      - EnableIpv6
-      - !Select [ 0, !GetAtt SubnetWithIpv6.Ipv6CidrBlocks ]
-      - "AWS::NoValue"
+    Value: !Select [ 0, !GetAtt SubnetWithIpv6.Ipv6CidrBlocks ]
     Export:
       Name: !Sub "${ProjectName}-${EnvironmentName}-${SubnetName}-Ipv6CidrBlock"
